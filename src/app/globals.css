@@ -372,6 +372,17 @@ progress::-moz-progress-bar { background: var(--macro,var(--accent)); border-rad
 .log-name strong { font-size: .9rem; overflow-wrap: anywhere; font-weight: 650; }
 .log-name span, .line-kcal { color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
 .line-kcal { text-align: right; min-width: 27px; }
+.food-macros { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; color: var(--muted);
+  font-size: .8rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.food-macros .macro { color: color-mix(in srgb, var(--macro) 58%, var(--text)); white-space: nowrap; }
+.food-macros small { font-size: .75rem; }
+.meal-heading + .food-macros { margin: 0 0 5px 42px; font-weight: 650; }
+.food-macro-entry + .food-macros { margin: 0 0 6px 42px; }
+.food-macro-entry .line-kcal { white-space: nowrap; }
+@media (max-width: 480px) {
+  .food-macro-entry, .food-macro-entry + .food-macros { padding-left: 12px; }
+  .food-macro-entry + .food-macros { margin-left: 0; }
+}
 .workout-list { margin-top: 7px; }
 .workout-entry + .workout-entry, .history-row + .history-row { border-top: 1px solid var(--border); }
 .workout-exercises, .workout-note { margin: 0 0 8px 41px; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
@@ -426,7 +437,7 @@ html[lang="en"] .food-tabs button { min-width: 0; padding-inline: 4px; white-spa
 .return-today { min-height: 38px; padding-inline: 3px; }
 .history-totals { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding-top: 10px; }
 .history-totals strong { color: var(--accent-text); font-variant-numeric: tabular-nums; }
-.history-totals span, .history-row { color: var(--muted); font-size: .875rem; }
+.history-row { color: var(--muted); font-size: .875rem; }
 .history-row { min-width: 0; min-height: 42px; display: flex; align-items: center; gap: 10px; padding: 4px 0; overflow-wrap: anywhere; }
 .history-row > :first-child { flex: 1; }
 .history-row strong { color: var(--text); }
