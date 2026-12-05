@@ -36,16 +36,12 @@
 .cycle-check-in { display: grid; gap: 8px; padding: 8px; border-radius: 8px; background: var(--inset); }
 .cycle-check-in :is(input, select) { background-color: var(--panel); }
 
-.cycle-advice-summary { display: grid; gap: 4px; padding: 9px 11px; border-radius: 8px;
-  background: color-mix(in srgb, var(--tint) 40%, var(--inset)); }
-.cycle-advice-summary > strong { color: color-mix(in srgb, var(--blue) 80%, var(--soft));
-  font-size: 1.3125rem; font-weight: 570; line-height: 1.23; }
+.cycle-advice-summary { display: grid; gap: 4px; padding: 10px 11px; border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--blue); border-radius: 4px; background: var(--surface); }
+.cycle-advice-summary > strong { color: var(--ink); font-size: 19px; font-weight: 700; line-height: 1.23; }
 .cycle-advice-reason { color: var(--soft); font-size: .875rem; line-height: 1.42; }
-.cycle-advice-next { color: var(--muted); font-size: .8rem; }
+.cycle-advice-next { color: var(--muted); font-size: var(--type-note); border-top: 1px dashed var(--line); padding-top: 7px; margin-top: 3px; }
 .cycle-advice-next b { color: var(--soft); font-weight: 570; }
-@media (min-width: 900px) {
-  .cycle-advice-summary > strong { font-size: 1.5rem; }
-}
 @media (max-width: 689px) {
   .overview-health > .health-advice { order: -1; }
   .overview-health > .health-advice > .cycle-recommendation { grid-row: 2; border-top: 0; padding-top: 0; }

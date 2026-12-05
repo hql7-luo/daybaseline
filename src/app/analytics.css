@@ -226,7 +226,7 @@ html[data-theme="dark"] .calendar-page {
 .sleep-stack [data-stage="rem"], .sleep-plot-readout [data-stage="rem"] { background: var(--sleep-rem); }
 .sleep-awake-separate, .sleep-plot-readout [data-stage="awake"] { background: var(--sleep-awake); }
 .sleep-stack [data-stage="unknown"], .sleep-plot-readout [data-stage="unknown"] {
-  background: repeating-linear-gradient(135deg, var(--border) 0 2px, var(--inset) 2px 5px);
+  background: var(--track);
 }
 .sleep-chart .sleep-chart-value { transform: translate(-50%, calc(-100% - 3px)); font-variant-numeric: tabular-nums; }
 @media (max-width: 420px) {
@@ -292,7 +292,7 @@ html[data-theme="dark"] .calendar-page {
 
 /* Use the same visible mark for every source. The details retain the source label. */
 .flexible-day-badge, .meal-flexible-inline, .calendar-day .calendar-flexible-day { color: var(--flexible-ink); font-weight: 670; }
-.flexible-day-badge { display: inline-flex; align-items: center; border-radius: 8px; padding: .16rem .4rem; font-size: .76rem; background: var(--inset); }
+.flexible-day-badge { display: inline-flex; align-items: center; font-size: .76rem; }
 .flexible-day-badge .flexible-dot { margin-inline: 0 .3rem; }
 .meal-flexible-inline { font-size: .76em; white-space: nowrap; }
 .meal-plan-reference { margin: .75rem 0 0; padding: .65rem .8rem; border-top: 1px solid var(--border); }
