@@ -1,7 +1,7 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useLanguage } from "./language";
 import { MEALS, MEAL_LABELS, MUSCLE_LABELS, WORKOUT_LABELS, workoutMuscles,
-  type LogRow, type Meal, type Profile, type Row, type Workout } from "../lib/model";
+  type LogRow, type Meal, type Nutrition, type Profile, type Row, type Workout } from "../lib/model";
 import { foodTotals, MACROS, NUTRIENT_LABEL, number, nutritionEvidence, nutritionOriginLabels, nutritionSources, portionText, sourceLabel, sum, whole,
   type Macro } from "../lib/nutrition";
 import { historicalEnergyStats, type CalendarDayStats } from "../lib/calendar";
@@ -55,48 +55,70 @@ export const nutritionCopy = {
   },
 };
 
-export function FoodList({ rows, onEdit, onDelete, onCopy, mealBadge, mealAccessory, mealActions, mealHeading: MealHeading = "h3" }: {
+// Use the same nutrient labels and gram precision as the overview.
+export function FoodMacros({ total, partial = false }: { total: Nutrition | null; partial?: boolean }) {
+  const { language, t } = useLanguage();
+  const en = language === "en";
+  return <p className="food-macros">
+    {MACROS.map((macro) => <span className={"macro " + macro} key={macro}>
+      {t(NUTRIENT_LABEL[macro])} {total === null ? (en ? "Unknown" : "未知") : number.format(total[macro]) + " g"}
+    </span>)}
+    {total !== null && partial && <small>{en ? "Partial total" : "部分未知"}</small>}
+  </p>;
+}
+
+export function FoodList({ rows, onEdit, onDelete, onCopy, mealBadge, mealAccessory, mealActions, showMacros = false,
+  mealHeading: MealHeading = "h3" }: {
   rows: LogRow<"food">[]; onEdit?: (entry: LogRow<"food">) => void;
   onDelete?: (entry: LogRow<"food">) => void; onCopy?: (meal: Meal, items: LogRow<"food">[]) => void;
   mealHeading?: "h3" | "h4";
   mealBadge?: (meal: Meal) => React.ReactNode;
   mealAccessory?: (meal: Meal) => React.ReactNode;
   mealActions?: (meal: Meal) => React.ReactNode;
+  showMacros?: boolean;
 }) {
   const { language, t } = useLanguage();
+  const unknown = showMacros ? (language === "en" ? "Unknown" : "未知") : "—";
   return <div className="meal-groups">{MEALS.map((meal) => {
     const items = rows.filter((row) => row.payload.meal === meal).sort((a, b) => a.payload.time - b.payload.time);
     if (!items.length) return null;
-    const computed = items.flatMap(({ payload }) => foodTotals(payload)?.total ?? []);
+    const portions = items.map((row) => ({ row, nutrition: foodTotals(row.payload) }));
+    const computed = portions.flatMap(({ nutrition }) => nutrition?.total ?? []);
     const total = computed.length ? sum(computed) : null;
+    const partial = computed.length < items.length;
     return <section className="meal-group" key={meal}>
       <div className="meal-heading">
         <span className={`tile-icon meal-${meal}`}><Icon name={mealIcons[meal]} size={18}/></span>
         <MealHeading>{t(MEAL_LABELS[meal])}{mealBadge?.(meal)}</MealHeading>
-        <span className="meal-kcal" title={computed.length < items.length ? nutritionCopy[language].foodNeedsReview : undefined}>
-          {total ? <>{whole.format(total.kcal)} <small>kcal</small>{computed.length < items.length ? " *" : ""}</> : "—"}
+        <span className="meal-kcal" title={partial ? nutritionCopy[language].foodNeedsReview : undefined}>
+          {total ? <>{whole.format(total.kcal)} <small>kcal</small>{partial ? " *" : ""}</> : unknown}
         </span>
         {mealActions?.(meal)}
         {onCopy && <IconButton icon="copy" label={t`复制${t(MEAL_LABELS[meal])}到今天`} onClick={() => onCopy(meal, items)}/>}
       </div>
+      {showMacros && <FoodMacros total={total} partial={partial}/>}
       {mealAccessory?.(meal)}
-      {items.map((row) => {
+      {portions.map(({ row, nutrition }) => {
         const entry = row.payload;
-        const total = foodTotals(entry);
         const origin = nutritionEvidence(entry).origin;
         const nutritionSource = origin ? nutritionOriginLabels[origin][language === "en" ? 1 : 0] : t(sourceLabel(entry));
         const name = t(entry.name);
+        const source = showMacros ? " · " + nutritionSource
+          : entry.estimatedPortion || entry.spec?.source === "estimate" ? " " + t("· 估算") : "";
         const description = <><strong>{name}</strong>
-          <span>{portionText(entry, language)}{entry.estimatedPortion || entry.spec?.source === "estimate" ? ` ${t("· 估算")}` : ""}</span></>;
-        return <div className="log-line" key={row.id}>
-          {onEdit ? <button type="button" className="log-name" onClick={() => onEdit(row)} aria-label={t`编辑 ${name}`}>
-            {description}
-          </button> : <div className="log-name">{description}</div>}
-          <span className="line-kcal" title={`${nutritionSource}${total?.bounds ? ` · ${whole.format(total.bounds.low.kcal)}–${whole.format(total.bounds.high.kcal)} kcal` : ""}`}>
-            {total ? whole.format(total.total.kcal) : "—"}
-          </span>
-          {onDelete && <IconButton icon="trash" label={t`删除 ${name}`} onClick={() => onDelete(row)}/>}
-        </div>;
+          <span>{portionText(entry, language)}{source}</span></>;
+        return <Fragment key={row.id}>
+          <div className={showMacros ? "log-line food-macro-entry" : "log-line"}>
+            {onEdit ? <button type="button" className="log-name" onClick={() => onEdit(row)} aria-label={t`编辑 ${name}`}>
+              {description}
+            </button> : <div className="log-name">{description}</div>}
+            <span className="line-kcal" title={`${nutritionSource}${nutrition?.bounds ? ` · ${whole.format(nutrition.bounds.low.kcal)}–${whole.format(nutrition.bounds.high.kcal)} kcal` : ""}`}>
+              {nutrition ? whole.format(nutrition.total.kcal) + (showMacros ? " kcal" : "") : unknown}
+            </span>
+            {onDelete && <IconButton icon="trash" label={t`删除 ${name}`} onClick={() => onDelete(row)}/>}
+          </div>
+          {showMacros && <FoodMacros total={nutrition?.total ?? null}/>}
+        </Fragment>;
       })}
     </section>;
   })}</div>;

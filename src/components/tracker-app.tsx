@@ -11,7 +11,7 @@ import { FlexibleMealEditor, FlexibleMeals } from "./flexible-meals";
 import { downloadCsv } from "../lib/export";
 import { DEFAULT_PROFILE, makeId, recordsOf, type Change,
   type FoodDraft, type LogRow, type Meal, type Profile, type Row } from "../lib/model";
-import { foodTotals, normalize, number, sum, whole } from "../lib/nutrition";
+import { foodTotals, normalize, number, whole } from "../lib/nutrition";
 import { CLOUD_ENABLED, DEMO_EDITION } from "../lib/public-config";
 import { linkedExerciseId, matchingStrengthHistories, strengthEntries, strengthHistorySetup } from "../lib/strength";
 import { readLocalDraft } from "../lib/local-draft";
@@ -19,7 +19,7 @@ import { validStepCount, type StepDay } from "../lib/steps";
 import { pullSleepExport, pullSteps, updateStepOverride } from "../lib/supabase";
 import { useCloudAuth, useTracker, useTrackerClock } from "../lib/use-tracker";
 import { intakeStatus } from "./energy-balance";
-import { Dashboard, FoodList } from "./dashboard";
+import { Dashboard, FoodList, FoodMacros } from "./dashboard";
 import { CalendarPage, MonthDatePicker } from "./calendar";
 import { StepsPanel } from "./steps";
 import { analyticsRows } from "../lib/analytics";
@@ -89,13 +89,15 @@ function FoodHistory({ today, day, stats, onFoodComplete, rows, presets, open, e
   const { language, t } = useLanguage();
   const label = day === today ? t("今天") : day === shiftDay(today, -1) ? t("昨天") : compactDay(day, language);
   const entries = rows.filter(({ payload }) => payload.day === day);
-  const total = sum(entries.flatMap(({ payload }) => foodTotals(payload)?.total ?? []));
+  const total = stats.nutritionIntake;
   return <div className={presets.length ? "subpage-grid food-daily-layout" : "dashboard-column"}>
     <section className="card padded">
       <CardHead title={t`${label}的饮食`} icon="bowl"/>
       {entries.length ? <>
-        <div className="history-totals"><strong>{whole.format(total.kcal)} kcal</strong>
-          <span>{t("蛋白质")} {number.format(total.protein)} {t("g · 碳水")} {number.format(total.carbs)} {t("g · 脂肪")} {number.format(total.fat)} g</span></div>
+        <div className="history-totals">
+          <strong>{total ? whole.format(total.kcal) + " kcal" : language === "en" ? "Unknown" : "未知"}</strong>
+          <FoodMacros total={total} partial={stats.uncomputedFood > 0}/>
+        </div>
         <div className="inline-actions wrap food-day-review">
           <span className="fine">{intakeStatus(stats, language)}</span>
           {(stats.foodMarked || (stats.kcal !== null && stats.uncomputedFood === 0)) && <details className="food-completion-actions">
@@ -108,7 +110,7 @@ function FoodHistory({ today, day, stats, onFoodComplete, rows, presets, open, e
             </button>}
           </details>}
         </div>
-        <FoodList rows={entries} onEdit={edit} onDelete={remove} onCopy={day === today ? undefined : copy} mealActions={(meal) => {
+        <FoodList rows={entries} showMacros onEdit={edit} onDelete={remove} onCopy={day === today ? undefined : copy} mealActions={(meal) => {
           const tag = tags.find((entry) => entry.meal === meal);
           const en = language === "en";
           return <>
