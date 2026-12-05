@@ -464,7 +464,7 @@ function Tracker() {
       <div className="page-heading">
         <div>
           {datePickerMode && <div className="inline-actions wrap">
-            <div className="inline-actions">
+            <div className={page === "today" || page === "food" ? "inline-actions date-switcher" : "inline-actions"}>
               {(page === "today" || page === "food") && <IconButton icon="arrow" className="date-step date-step-back" label={t("前一天")}
                 disabled={!store.ready} onClick={() => stepOverviewDay(-1)}/>}
               <button type="button" className="date-label" aria-label={t("选择日期")} aria-haspopup="dialog"
@@ -477,7 +477,8 @@ function Tracker() {
             {(historicalOverview || (page === "food" && viewedDay !== today)) && <button type="button" className="text-link return-today" onClick={() => setRecordDay(null)}>{t("回到今天")}</button>}
           </div>}
           <div className="page-title"><h1>{pageTitle}</h1>
-            <a className={`state-chip ${hasSamples ? "sample-chip" : ""}`} href="#settings"><span/>{t(status)}</a></div>
+            <a className="state-chip" data-synced={status === "已同步" || undefined} href="#settings">
+              {status === "已同步" && <span aria-hidden="true">✓</span>}{t(status)}</a></div>
         </div>
         {page !== "settings" && <div className="page-actions">
           {(page === "today" || page === "food") && <Button variant="primary" icon="plus" disabled={!store.ready}

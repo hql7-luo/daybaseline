@@ -67,7 +67,7 @@ export function FoodMacros({ total, partial = false }: { total: Nutrition | null
   </p>;
 }
 
-export function FoodList({ rows, onEdit, onDelete, onCopy, mealBadge, mealAccessory, mealActions, showMacros = false,
+export function FoodList({ rows, onEdit, onDelete, onCopy, mealBadge, mealAccessory, mealActions, showMacros = false, asTable = false,
   mealHeading: MealHeading = "h3" }: {
   rows: LogRow<"food">[]; onEdit?: (entry: LogRow<"food">) => void;
   onDelete?: (entry: LogRow<"food">) => void; onCopy?: (meal: Meal, items: LogRow<"food">[]) => void;
@@ -76,43 +76,65 @@ export function FoodList({ rows, onEdit, onDelete, onCopy, mealBadge, mealAccess
   mealAccessory?: (meal: Meal) => React.ReactNode;
   mealActions?: (meal: Meal) => React.ReactNode;
   showMacros?: boolean;
+  asTable?: boolean;
 }) {
   const { language, t } = useLanguage();
+  const en = language === "en";
   const unknown = showMacros ? (language === "en" ? "Unknown" : "未知") : "—";
-  return <div className="meal-groups">{MEALS.map((meal) => {
+  const mealGroups = MEALS.map((meal) => {
     const items = rows.filter((row) => row.payload.meal === meal).sort((a, b) => a.payload.time - b.payload.time);
     if (!items.length) return null;
-    const portions = items.map((row) => ({ row, nutrition: foodTotals(row.payload) }));
+    const portions = items.map((row) => {
+      const entry = row.payload;
+      const nutrition = foodTotals(entry);
+      const origin = nutritionEvidence(entry).origin;
+      const source = origin ? nutritionOriginLabels[origin][en ? 1 : 0] : t(sourceLabel(entry));
+      const range = nutrition?.bounds;
+      const label = range ? source + " · " + whole.format(range.low.kcal) + "–" + whole.format(range.high.kcal) + " kcal" : source;
+      const estimated = entry.estimatedPortion || entry.spec?.source === "estimate";
+      const portion = portionText(entry, language) + (showMacros ? " · " + source : estimated ? " " + t("· 估算") : "");
+      return { row, nutrition, name: t(entry.name), portion, label };
+    });
     const computed = portions.flatMap(({ nutrition }) => nutrition?.total ?? []);
     const total = computed.length ? sum(computed) : null;
     const partial = computed.length < items.length;
+    const subtotal = total ? whole.format(total.kcal) : unknown;
+    const reviewTitle = partial ? nutritionCopy[language].foodNeedsReview : undefined;
+    if (asTable) return <tbody key={meal}>
+      <tr className="meal-table-group">
+        <th scope="rowgroup" colSpan={2}>
+          <MealHeading><Icon name={mealIcons[meal]} size={15}/>{t(MEAL_LABELS[meal])}{mealBadge?.(meal)}</MealHeading>
+        </th>
+        <td className="meal-table-calories" title={reviewTitle}>{subtotal}{total && partial && " *"}</td>
+        <td/>
+      </tr>
+      {portions.map(({ row, nutrition, name, portion, label }) => <tr key={row.id}>
+        <td>{onEdit ? <button type="button" className="meal-table-name" onClick={() => onEdit(row)} aria-label={t`编辑 ${name}`}>{name}</button> : name}</td>
+        <td className="meal-table-portion">{portion}</td>
+        <td className="meal-table-calories" title={label}>{nutrition ? whole.format(nutrition.total.kcal) : unknown}</td>
+        <td>{onDelete && <IconButton icon="close" className="meal-table-delete" label={t`删除 ${name}`} onClick={() => onDelete(row)}/>}</td>
+      </tr>)}
+    </tbody>;
     return <section className="meal-group" key={meal}>
       <div className="meal-heading">
         <span className={`tile-icon meal-${meal}`}><Icon name={mealIcons[meal]} size={18}/></span>
         <MealHeading>{t(MEAL_LABELS[meal])}{mealBadge?.(meal)}</MealHeading>
-        <span className="meal-kcal" title={partial ? nutritionCopy[language].foodNeedsReview : undefined}>
-          {total ? <>{whole.format(total.kcal)} <small>kcal</small>{partial ? " *" : ""}</> : unknown}
+        <span className="meal-kcal" title={reviewTitle}>
+          {subtotal}{total && <> <small>kcal</small>{partial && " *"}</>}
         </span>
         {mealActions?.(meal)}
         {onCopy && <IconButton icon="copy" label={t`复制${t(MEAL_LABELS[meal])}到今天`} onClick={() => onCopy(meal, items)}/>}
       </div>
       {showMacros && <FoodMacros total={total} partial={partial}/>}
       {mealAccessory?.(meal)}
-      {portions.map(({ row, nutrition }) => {
-        const entry = row.payload;
-        const origin = nutritionEvidence(entry).origin;
-        const nutritionSource = origin ? nutritionOriginLabels[origin][language === "en" ? 1 : 0] : t(sourceLabel(entry));
-        const name = t(entry.name);
-        const source = showMacros ? " · " + nutritionSource
-          : entry.estimatedPortion || entry.spec?.source === "estimate" ? " " + t("· 估算") : "";
-        const description = <><strong>{name}</strong>
-          <span>{portionText(entry, language)}{source}</span></>;
+      {portions.map(({ row, nutrition, name, portion, label }) => {
+        const description = <><strong>{name}</strong><span>{portion}</span></>;
         return <Fragment key={row.id}>
           <div className={showMacros ? "log-line food-macro-entry" : "log-line"}>
             {onEdit ? <button type="button" className="log-name" onClick={() => onEdit(row)} aria-label={t`编辑 ${name}`}>
               {description}
             </button> : <div className="log-name">{description}</div>}
-            <span className="line-kcal" title={`${nutritionSource}${nutrition?.bounds ? ` · ${whole.format(nutrition.bounds.low.kcal)}–${whole.format(nutrition.bounds.high.kcal)} kcal` : ""}`}>
+            <span className="line-kcal" title={label}>
               {nutrition ? whole.format(nutrition.total.kcal) + (showMacros ? " kcal" : "") : unknown}
             </span>
             {onDelete && <IconButton icon="trash" label={t`删除 ${name}`} onClick={() => onDelete(row)}/>}
@@ -121,7 +143,17 @@ export function FoodList({ rows, onEdit, onDelete, onCopy, mealBadge, mealAccess
         </Fragment>;
       })}
     </section>;
-  })}</div>;
+  });
+  return asTable ? <table className="meal-table">
+    <colgroup><col/><col/><col className="meal-table-kcal-column"/><col className="meal-table-action-column"/></colgroup>
+    <thead><tr>
+      <th scope="col">{en ? "Food" : "食物"}</th>
+      <th scope="col">{en ? "Portion" : "份量"}</th>
+      <th scope="col" className="meal-table-calories">{en ? "Calories (kcal)" : "热量 kcal"}</th>
+      <td/>
+    </tr></thead>
+    {mealGroups}
+  </table> : <div className="meal-groups">{mealGroups}</div>;
 }
 
 function workoutTitle(workout: Workout, language: Language) {
@@ -264,9 +296,9 @@ function SevenDayDeficit({ week, goal }: { week: ReturnType<typeof historicalEne
     <span className="energy-average-label">{label}</span><span className="energy-average-compact">{compactLabel}</span>
     {en ? ": " : "："}<strong data-tone={kind === "缺口" ? "deficit" : kind === "盈余" ? "surplus" : undefined}>
       {average === null ? "—" : whole.format(Math.abs(average))}
-    </strong>{" / "}{goalText} kcal · <span data-status={status}>
+    </strong>{" / "}{goalText} kcal{" | "}<span data-status={status}>
       {en ? <><span className="energy-average-label">{statusLabel}</span><span className="energy-average-compact">{shortStatus}</span></> : statusLabel}
-    </span> · <span aria-label={explanation + " " + coverage}>{coverage}{en ? <span className="energy-average-label"> days</span> : "天"}</span>
+    </span>{" | "}<span aria-label={explanation + " " + coverage}>{coverage}{en ? <span className="energy-average-label"> days</span> : "天"}</span>
   </p>;
 }
 
@@ -297,6 +329,7 @@ function NutritionMacros({ day, profile, foods }: {
         {consumed && goal !== null && <progress max={goal || 1} value={Math.min(goal || 1, consumed[macro])}
           aria-label={t(NUTRIENT_LABEL[macro]) + (en ? " progress" : "进度")}/>}
         {difference !== null && <small className="macro-balance" data-met={met || undefined}>{note}</small>}
+        {consumed && goal !== null && goal > 0 && <small className="macro-percent">{whole.format(consumed[macro] / goal * 100)}%</small>}
       </button>;
     })}</div>
     <section id={sourceId} className={"macro macro-sources " + (selected ?? "")} hidden={!selected} aria-labelledby={sourceId + "-title"}>
@@ -464,7 +497,7 @@ export function Dashboard({ today, profile, dayStats, records, foods, workouts, 
     <div className="dashboard-column">
       <section className="card meals-card">
         <CardHead title={t(isToday ? "今日饮食" : "当天饮食")} icon="food"><a className="text-link" href="#food">{t("饮食历史")}</a></CardHead>
-        {dailyFoods.length ? <FoodList rows={dailyFoods} onEdit={onFoodEdit} onDelete={onFoodDelete} mealBadge={(meal) => {
+        {dailyFoods.length ? <FoodList rows={dailyFoods} asTable onEdit={onFoodEdit} onDelete={onFoodDelete} mealBadge={(meal) => {
           const tag = dailyTags.find((entry) => entry.meal === meal);
           return tag && <span className="meal-flexible-inline" title={flexibleMarkerReason(tag, en)} role="img"
             aria-label={`${en ? "Flexible Meal" : "放纵餐"} · ${flexibleMarkerReason(tag, en)}`}>
