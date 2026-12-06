@@ -24,6 +24,24 @@ function AdviceAction({ text, emphasis }: { text: string; emphasis?: string }) {
   return <>{text.slice(0, start)}<strong>{emphasis}</strong>{text.slice(start + emphasis.length)}</>;
 }
 
+// Keep the same finding and action formatting in both overview columns.
+type HealthPriority = ReturnType<typeof dailyHealthAdvice>["priorities"][number];
+
+function HealthActionList({ items, en, className }: { items: HealthPriority[]; en: boolean; className: string }) {
+  if (!items.length) return null;
+  const labels = { sleep: en ? "Sleep" : "睡眠", nutrition: en ? "Nutrition" : "营养", recovery: en ? "Recovery" : "恢复" };
+  return <ul className={`health-action-list ${className}`} aria-live="polite">
+    {items.map((item) => <li key={item.code} data-advice={item.code}>
+      <span className="health-action-label">{labels[item.category]}</span>
+      <div>
+        <p className="health-action-finding">{en ? item.finding_en : item.finding_zh}</p>
+        <p className="health-action-next"><AdviceAction text={en ? item.action_en : item.action_zh}
+          emphasis={en ? item.emphasis_en : item.emphasis_zh}/></p>
+      </div>
+    </li>)}
+  </ul>;
+}
+
 function dateRange(start: string, end: string) {
   return start === end ? end : `${start} – ${end}`;
 }
@@ -225,26 +243,18 @@ export function HealthAdvice({ overview = false, assessment, view, rows, profile
     ? <p className="health-detail-note">{en ? "Based on sample data" : "以上基于示例记录"}</p> : null;
   const trainingCard = training ? <TrainingRecommendation steps={steps} rows={rows} profile={profile} nights={view.nights} day={day} today={today}
     demoSleep={view.status === "demo"} sleepCurrent={sleepCurrent} onSave={saveTrainingCycle}/> : null;
+  const recoveryActions = advice.priorities.filter((item) => item.category === "recovery");
+  const pairRecovery = Boolean(trainingCard && recoveryActions.length);
   return <section className={`card padded health-advice${overview ? " home-health-advice" : ""}`}>
     <CardHead title={en ? "Health advice" : "健康建议"} icon="sparkle"/>
-    {overview ? (trainingCard || advice.priorities.length > 0 || sampleNote) && <div className="health-advice-main">
+    {overview ? (trainingCard || advice.priorities.length > 0 || sampleNote) && <div className={`health-advice-main${pairRecovery ? " health-advice-paired" : ""}`}>
       {trainingCard}
-      {(advice.priorities.length > 0 || sampleNote) && <div className="health-advice-focus">
-        <ul className="health-action-list" aria-label={en ? "Today's priorities" : "今日重点建议"} aria-live="polite">
-          {advice.priorities.map((item) => {
-            const label = { sleep: en ? "Sleep" : "睡眠", nutrition: en ? "Nutrition" : "营养", recovery: en ? "Recovery" : "恢复" }[item.category];
-            return <li key={item.code} data-advice={item.code}>
-              <span className="health-action-label">{label}</span>
-              <div>
-                <p className="health-action-finding">{en ? item.finding_en : item.finding_zh}</p>
-                <p className="health-action-next"><AdviceAction text={en ? item.action_en : item.action_zh}
-                  emphasis={en ? item.emphasis_en : item.emphasis_zh}/></p>
-              </div>
-            </li>;
-          })}
-        </ul>
-        {sampleNote}
-      </div>}
+      {pairRecovery && <HealthActionList items={recoveryActions} en={en} className="health-advice-recovery"/>}
+      <HealthActionList items={pairRecovery ? advice.priorities.filter((item) => item.category === "sleep") : advice.priorities}
+        en={en} className="health-advice-focus"/>
+      {pairRecovery && <HealthActionList items={advice.priorities.filter((item) => item.category === "nutrition")}
+        en={en} className="health-advice-nutrition"/>}
+      {sampleNote}
     </div> : <>
       <div className="health-priority" aria-live="polite">
         {advice.priorities.map((item) => <p key={item.code} data-advice={item.code}>
