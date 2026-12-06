@@ -5,72 +5,22 @@ import { TrainingRecommendation, type SaveTrainingCycle } from "./training-cycle
 
 import { useMemo, useState, type ReactNode } from "react";
 import { HEALTH_WINDOWS, focusHealth, healthSummary, type HealthSummary, type HealthWindow } from "../lib/health";
-import type { Translate } from "../lib/locale";
 import { deficitGoal, weeklyLossGoal } from "../lib/energy";
 import { number, whole } from "../lib/nutrition";
-import { sleepGuidance, sleepQuality } from "../lib/sleep-quality";
+import { dailyHealthAdvice } from "../lib/daily-advice";
+import { sleepQuality } from "../lib/sleep-quality";
 import { sleepDuration } from "../lib/sleep";
-import { recordsOf, type Profile, type Row } from "../lib/model";
+import type { Profile, Row } from "../lib/model";
 import type { SleepView } from "../lib/use-sleep";
 import { balanceAmount } from "./energy-balance";
 import { useLanguage } from "./language";
 import { CardHead, Icon } from "./ui";
 
-const actions: Record<HealthSummary["priority"], [string, string]> = {
-  "intake-review": ["均重下降偏快，可比训练也多次回落。先回看这段的记录和估算缺口，再重新评估摄入目标。",
-    "Average weight fell faster than planned and comparable sets declined repeatedly. Review the logs and estimated deficit before revisiting your intake goal."],
-  "weight-fast": ["近两段均重下降都快于你的目标。先回看饮食是否记全，并继续按相近条件称重。",
-    "Average weight fell faster than your goal in two comparisons. Check that your meals are fully logged and keep weighing under similar conditions."],
-  recovery: ["近一周睡眠偏短，力量训练也排得密。下一次训练前可以留出一个轻量日，并给今晚预留睡眠时间。",
-    "Sleep ran short during a week with frequent strength sessions. Consider a light day before your next session and leave time for sleep tonight."],
-  "sleep-goal": ["睡眠时长低于你设的目标。可以先按起床时间往前安排入睡，留足睡眠时间。",
-    "Sleep was shorter than your own goal. Work back from your wake time to leave room for the sleep you planned."],
-  "sleep-shorter": ["近期睡得较少。如果早上必须按时起床，可以从今晚提前半小时开始准备睡觉。",
-    "Recent sleep was shorter. If your morning start is fixed, try winding down half an hour earlier tonight."],
-  "strength-down": ["同一动作的可比工作组重复回落。下次先沿用同一器械和设定，把负重与次数都记下来。",
-    "Comparable working sets declined more than once. At your next session, use the same setup and record both load and reps."],
-  protein: ["完整饮食记录里的蛋白质低于对应目标。下一餐可以先安排一份常吃的蛋白质食物。",
-    "Protein was below your goal on the complete food logs reviewed. Plan one familiar protein food for your next meal."],
-  "weight-slow": ["近两段均重变化都慢于你的目标。接下来一周先把饮食记全，并按相近条件称重。",
-    "Average weight changed more slowly than your goal in two comparisons. Finish logging meals and weigh under similar conditions over the next week."],
-  "wake-time": ["多晚记录的起床时间相差较大。试着选一个接近平时、也能坚持的起床时间。",
-    "Your wake time differed across several nights. Pick a wake time close to your usual routine that you can keep."],
-  "confirm-food": ["还有食物的营养待确认。先检查份量或补上营养数据，再查看全天摄入。",
-    "Some foods still need nutrition details. Check the portion or fill in the nutrition before reviewing full-day intake."],
-  "finish-food": ["吃完最后一餐后，补齐加餐和饮料，再标记当天饮食完成。",
-    "After the last meal, add any snacks and drinks, then mark the food log complete."],
-  "strength-details": ["已有力量训练记录。下次顺手记下一个常做动作的工作组，方便以后对比。",
-    "You have a strength session logged. Next time, note the working sets for one regular exercise so you can compare them later."],
-  "record-food": ["从下一餐开始把食物和份量记下来，最后一餐后标记当天完成。",
-    "Start with your next meal and log what you ate and how much. Mark the day complete after the last meal."],
-  "record-weight": ["下次在相近的时间和条件下称重，再用多次记录来看变化。",
-    "At your next weigh-in, use a similar time and conditions so several readings can show a trend."],
-  continue: ["继续用相同的方式记录，下一次复盘可以直接对照这段数据。",
-    "Keep logging the same way so you can compare this period with your next check-in."],
-};
-
-function positiveText(summary: HealthSummary, en: boolean, t: Translate) {
-  const { positive, training, food, sleep } = summary;
-  switch (positive) {
-    case "strength-up": {
-      const name = t(training.patterns.find(({ direction }) => direction === "up")!.name);
-      return en ? `${name} improved in repeated comparable working sets.` : `${name} 的可比工作组有多次进步。`;
-    }
-    case "weight-goal": return en ? "Average weight is moving within your goal pace across two comparisons." : "连续两段均重变化都在你设的速度范围内。";
-    case "cut-strength": return en ? "Weight is trending at your planned pace, and comparable sets have held steady." :
-      "均重按目标速度变化，可比工作组表现保持稳定。";
-    case "wake-improved": return en ? `Wake-time variation narrowed by ${sleep.reducedWakeSpread} minutes in the later half of the month.` :
-      `近半月的起床时间波动比前半月缩小了 ${sleep.reducedWakeSpread} 分钟。`;
-    case "sleep-goal": return summary.window === 1 ? (en ? "This night met your sleep goal." : "这一晚达到了你的睡眠目标。") :
-      (en ? `You met your sleep goal on ${sleep.goal!.met} of ${sleep.count} logged nights.` : `${sleep.count} 晚已记录睡眠中，有 ${sleep.goal!.met} 晚达到你的目标。`);
-    case "protein-goal": return summary.window === 1 ? (en ? "The complete food log met your protein goal." : "这天完整记录的蛋白质达到了你的目标。") :
-      (en ? `Protein met your goal on ${food.proteinMet} of ${food.proteinCompared} comparable food days.` : `${food.proteinCompared} 个可比较的饮食日中，有 ${food.proteinMet} 天达到蛋白质目标。`);
-    case "food-complete": return en ? `${food.complete} food ${food.complete === 1 ? "day is" : "days are"} marked complete with usable nutrition.` :
-      `有 ${food.complete} 天的饮食已标记完成，营养也可以计算。`;
-    case "strength-recorded": return en ? `You logged ${training.workingSets} strength working ${training.workingSets === 1 ? "set" : "sets"}.` :
-      `这段记录了 ${training.workingSets} 组力量工作组。`;
-    default: return null;
-  }
+// Emphasize only the selected timing or serving text.
+function AdviceAction({ text, emphasis }: { text: string; emphasis?: string }) {
+  const start = emphasis ? text.indexOf(emphasis) : -1;
+  if (!emphasis || start < 0) return <>{text}</>;
+  return <>{text.slice(0, start)}<strong>{emphasis}</strong>{text.slice(start + emphasis.length)}</>;
 }
 
 function dateRange(start: string, end: string) {
@@ -255,7 +205,7 @@ export function HealthAdvice({ view, rows, profile, day, today, showMuse = true,
   view: SleepView; rows: Row[]; profile: Profile; day: string; today: string; steps: StepIndex; showMuse?: boolean;
   training?: boolean; saveTrainingCycle?: SaveTrainingCycle; now?: Date;
 }) {
-  const { language, t } = useLanguage();
+  const { language } = useLanguage();
   const en = language === "en";
   const [selection, setSelection] = useState<{ window: HealthWindow; day: string } | null>(null);
   const summaries = useMemo(() => HEALTH_WINDOWS.map((window) => healthSummary({ rows, profile, nights: view.nights, day, today, window, steps,
@@ -263,27 +213,20 @@ export function HealthAdvice({ view, rows, profile, day, today, showMuse = true,
   const focus = focusHealth(summaries[0], summaries[1], summaries[2]);
   const summary = (selection?.day === day ? summaries.find(({ window }) => window === selection.window) : undefined) ?? focus;
   const window = summary.window;
-  const positive = positiveText(summary, en, t);
   const sleepCurrent = view.status === "ready" || view.status === "demo";
   const quality = useMemo(() => sleepCurrent ? sleepQuality(view.nights, profile, rows, day) : null,
     [sleepCurrent, view.nights, profile, rows, day]);
-  const hasTraining = recordsOf(rows, "workout").some(({ payload }) => payload.day === day);
-  const guidance = quality ? sleepGuidance(quality, hasTraining, now ?? new Date()) : [];
-  const sleepPriority = ["sleep-goal", "sleep-shorter", "wake-time", "recovery", "continue"].includes(summary.priority);
-  const sleepFirst = guidance.some(({ code }) => code !== "steady" && code !== "limited");
-  const displayed = sleepFirst || sleepPriority ? guidance.slice(0, sleepPriority ? 3 : 2) : [];
-  const showPriority = !displayed.length || !sleepPriority;
+  const advice = useMemo(() => dailyHealthAdvice({ rows, profile, day, today, steps, quality,
+    nights: sleepCurrent ? view.nights : null, now: now ?? new Date(), summary: focus }),
+  [rows, profile, day, today, steps, quality, sleepCurrent, view.nights, now, focus]);
   const muse = showMuse && view.reports.find((report) => report.kind === "daily" && report.day === summary.end);
   return <section className="card padded health-advice">
     <CardHead title={en ? "Health advice" : "健康建议"} icon="sparkle"/>
     <div className="health-priority" aria-live="polite">
-      <div className="health-priority-heading"><strong>{en ? "Your next step" : "先做这一件事"}</strong>
-        {window !== 1 && <small>{en ? `Last ${window} days` : `过去 ${window} 天`}</small>}
-      </div>
-      {displayed.map((item) => <p key={item.code}>{en ? item.finding_en : item.finding_zh}
-        {(en ? item.action_en : item.action_zh) && <> <strong>{en ? item.action_en : item.action_zh}</strong></>}</p>)}
-      {showPriority && <p>{actions[summary.priority][en ? 1 : 0]}</p>}
-      {!displayed.length && positive &&  <p className="health-positive"><Icon name="check" size={16}/>{positive}</p>}
+      {advice.priorities.map((item) => <p key={item.code} data-advice={item.code}>
+        {en ? item.finding_en : item.finding_zh} {item.action_en && <AdviceAction text={en ? item.action_en : item.action_zh}
+          emphasis={en ? item.emphasis_en : item.emphasis_zh}/>}
+      </p>)}
     </div>
     {summary.example && <p className="health-detail-note">{en ? "Based on sample data" : "以上基于示例记录"}</p>}
     {training && <TrainingRecommendation steps={steps} rows={rows} profile={profile} nights={view.nights} day={day} today={today}
@@ -299,6 +242,13 @@ export function HealthAdvice({ view, rows, profile, day, today, showMuse = true,
       </div>
       <div className="health-evidence-grid">
         <FoodEvidence summary={summary} en={en}/>
+        {advice.nutrition && <section className="health-evidence">
+          <h3>{en ? "Next meal basis" : "下一餐建议依据"}</h3>
+          <p className="health-detail-note">{en ? "Completed food logs in the last 7 days" : "近 7 天可比较的完整饮食记录"} · {advice.nutrition.evidence.prior_complete_days}/7</p>
+          {advice.nutrition.choice && <p className="health-detail-note">{advice.nutrition.choice.from_history
+            ? (en ? "Includes portions from your food history or saved foods." : "搭配包含历史饮食或常吃食物中的份量。")
+            : (en ? "Portions are based on the food reference library." : "搭配份量来自现有营养参考库。")}</p>}
+        </section>}
         <WeightEvidence summary={summary} profile={profile} en={en}/>
         <StrengthEvidence summary={summary} en={en}/>
         <SleepEvidence summary={summary} status={view.status} en={en}/>
@@ -306,6 +256,8 @@ export function HealthAdvice({ view, rows, profile, day, today, showMuse = true,
           <h3>{en ? "Sleep trend basis" : "睡眠趋势依据"}</h3>
           <p>{en ? `Last 7 days ${quality.windows[0].nights}/7 nights · personal baseline ${quality.baseline_nights}/23 nights` :
             `近 7 天记录 ${quality.windows[0].nights}/7 晚 · 个人基线 ${quality.baseline_nights}/23 晚`}</p>
+          {advice.sleep_evidence.filter(({ code }) => code.endsWith("-lower") || code.endsWith("-higher")).map((item) =>
+            <p key={item.code}>{en ? item.finding_en : item.finding_zh}</p>)}
           <a className="text-link" href="#sleep">{en ? "Stage minutes, shares and comparisons" : "各阶段时长、占比与个人对照"}</a>
         </section>}
       </div>
