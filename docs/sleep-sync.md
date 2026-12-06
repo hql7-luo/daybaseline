@@ -22,3 +22,19 @@ Set `observed_at` once per snapshot, using the date and time the data was read. 
 A daily report uses the sleep wake date. A weekly report uses the date it was written. When the existing Muse chat report can be accessed from the sync task, send its summary and suggestion. Otherwise send a separately generated summary of the same date range. Give the actual number of covered nights and a 30-day trend only when the data supports it. Keep suggestions practical and use sleep stage estimates for tracking. No other logs are sent to Muse by the sleep integration.
 
 The sleep page shows the latest site receipt, the latest source read and the latest covered wake date. An older backfill can update the receipt time while the latest wake date stays the same.
+
+
+## DayBaseline daily sleep score
+
+The daily score summarizes recorded sleep and personal trends. The weights and cutoffs are DayBaseline product rules. The score is intended for personal reference, and cannot be used for diagnosis or substituted for a source-provided score.
+
+| Component | Points | Evidence used |
+| --- | ---: | --- |
+| Duration | 40 | Measured main sleep against the personal goal, with a 10-minute allowance. Nonoverlapping naps and catch-up sleep earn half their minutes, up to 60 minutes of credit. |
+| Continuity and efficiency | 25 | Actual time-in-bed efficiency or recorded awake time. When both are available, their contributions are averaged. Gaps between sleep sessions are excluded. |
+| Regularity | 20 | Sleep onset and wake times against medians from at least 7 prior nights in the last 30 days. Times are compared across midnight with a 30–60 minute tolerance. |
+| Sleep stages | 15 | Core, deep, and REM relative to the personal baseline. Each stage can deduct up to 2 points when minutes and share both remain lower over several nights. A single low estimate does not deduct points. |
+
+The score divides earned points by the available component weights. It is shown only with a known main sleep duration and at least 65% coverage. Ratings are good at 85 or higher, fair from 70 to 84, and low below 70. Compare scores alongside their coverage. Resting heart rate and HRV remain separate recovery signals. The current Apple Health import carries sleep measurements and stages, with no source-provided score field.
+
+References: [AASM/SRS adult sleep duration consensus](https://pmc.ncbi.nlm.nih.gov/articles/PMC4434546/), [NIH healthy sleep habits](https://www.nhlbi.nih.gov/health/sleep-deprivation/healthy-sleep-habits), [AASM consumer sleep technology statement](https://pmc.ncbi.nlm.nih.gov/articles/PMC5940440/), [consumer wearable stage validation against polysomnography](https://pmc.ncbi.nlm.nih.gov/articles/PMC11511193/).
