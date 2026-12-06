@@ -20,7 +20,8 @@ function useCycleLabels() {
   const en = language === "en";
   const copy = (zh: string, english: string) => en ? english : zh;
   const label = (slot: TrainingCycleSlot, custom?: string) => slot === "extra" ? custom || copy("加项", "Extra") : t(MUSCLE_LABELS[slot]);
-  const muscles = (values: TrainingCycle["extraMuscles"]) => values.map((muscle) => t(MUSCLE_LABELS[muscle])).join(en ? ", " : "、");
+  const muscles = (values: TrainingCycle["extraMuscles"], separator = en ? ", " : "、") =>
+    values.map((muscle) => t(MUSCLE_LABELS[muscle])).join(separator);
   return { en, copy, label, muscles };
 }
 
@@ -282,8 +283,14 @@ export function TrainingRecommendation({ steps, rows, profile, nights, day, toda
   const extraMuscles = muscles(result.target);
   const nextLabel = result.cycle.next === "extra" ? copy(`${next}（${extraMuscles}）`, `${next} (${extraMuscles})`) : next;
   const recovery = result.advice === "rest" || result.advice === "light";
+  // Render what was logged, while leaving the next recommendation independent.
+  const completedExtra = result.extraCompleted && result.completed.muscles.length > 0;
+  const completedGroups = muscles(result.completed.muscles, completedExtra ? undefined : copy("＋", " + "));
+  const completedTitle = completedExtra ? copy("加项训练已完成", "Extra training complete")
+    : copy("力量训练已完成", "Strength training complete");
+  const accessoryGroups = result.accessoryMuscles && muscles(result.accessoryMuscles);
   const title = {
-    completed: copy("力量训练已完成", "Strength training complete"),
+    completed: completedGroups ? `${completedTitle} · ${completedGroups}` : completedTitle,
     rest: result.checkIn.minutes === 0 || result.checkIn.condition === "unwell"
       ? copy("休息", "Rest") : copy("休息 / 轻量有氧", "Rest or light cardio"),
     light: copy("轻量训练 / 轻量有氧", "Light training or easy cardio"),
@@ -320,6 +327,9 @@ export function TrainingRecommendation({ steps, rows, profile, nights, day, toda
     <div aria-live="polite" className="cycle-advice-summary" data-recovery={recovery}>
       <strong>{title}</strong>
       {details && <p className="cycle-advice-reason">{details}</p>}
+      {result.accessoryMuscles && <p className="cycle-advice-reason">
+        {copy("辅助训练已完成", "Accessory training complete")}{accessoryGroups && ` · ${accessoryGroups}`}
+      </p>}
       <p className="cycle-advice-next">{copy("下一次力量训练", "Next in rotation")} · <b>{nextLabel}</b></p>
     </div>
     {checkInAvailable && <div id={checkInId} hidden={!editing}>
