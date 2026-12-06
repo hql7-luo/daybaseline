@@ -77,7 +77,7 @@ test("same stage proportions in shorter nights indicate duration rather than a c
   const afternoon = sleepGuidance(quality, true, new Date(day + "T23:30:00Z"));
   assert.match(morning[0].zh, /15–20 分钟/);
   assert.doesNotMatch(afternoon[0].zh, /小睡/);
-  assert.match(afternoon[0].zh, /今天已训练/);
+  assert.match(afternoon[0].zh, /尝试入睡/);
 });
 
 test("sustained deep and core share shifts are measured independently from recovery", () => {
