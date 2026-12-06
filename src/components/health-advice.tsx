@@ -202,8 +202,8 @@ function SleepEvidence({ summary, status, en }: { summary: HealthSummary; status
   </section>;
 }
 
-export function HealthAdvice({ assessment, view, rows, profile, day, today, showMuse = true, steps, training = false, saveTrainingCycle, now }: {
-  assessment?: ReturnType<typeof sleepQuality> | null; view: SleepView; rows: Row[]; profile: Profile; day: string; today: string; steps: StepIndex; showMuse?: boolean;
+export function HealthAdvice({ overview = false, assessment, view, rows, profile, day, today, showMuse = true, steps, training = false, saveTrainingCycle, now }: {
+  overview?: boolean; assessment?: ReturnType<typeof sleepQuality> | null; view: SleepView; rows: Row[]; profile: Profile; day: string; today: string; steps: StepIndex; showMuse?: boolean;
   training?: boolean; saveTrainingCycle?: SaveTrainingCycle; now?: Date;
 }) {
   const { language } = useLanguage();
@@ -221,19 +221,42 @@ export function HealthAdvice({ assessment, view, rows, profile, day, today, show
     nights: sleepCurrent ? view.nights : null, now: now ?? new Date(), summary: focus }),
   [rows, profile, day, today, steps, quality, sleepCurrent, view.nights, now, focus]);
   const muse = showMuse && view.reports.find((report) => report.kind === "daily" && report.day === summary.end);
-  return <section className="card padded health-advice">
+  const sampleNote = summary.example
+    ? <p className="health-detail-note">{en ? "Based on sample data" : "以上基于示例记录"}</p> : null;
+  const trainingCard = training ? <TrainingRecommendation steps={steps} rows={rows} profile={profile} nights={view.nights} day={day} today={today}
+    demoSleep={view.status === "demo"} sleepCurrent={sleepCurrent} onSave={saveTrainingCycle}/> : null;
+  return <section className={`card padded health-advice${overview ? " home-health-advice" : ""}`}>
     <CardHead title={en ? "Health advice" : "健康建议"} icon="sparkle"/>
-    <div className="health-priority" aria-live="polite">
-      {advice.priorities.map((item) => <p key={item.code} data-advice={item.code}>
-        {en ? item.finding_en : item.finding_zh} {item.action_en && <AdviceAction text={en ? item.action_en : item.action_zh}
-          emphasis={en ? item.emphasis_en : item.emphasis_zh}/>}
-      </p>)}
-    </div>
-    {summary.example && <p className="health-detail-note">{en ? "Based on sample data" : "以上基于示例记录"}</p>}
-    {training && <TrainingRecommendation steps={steps} rows={rows} profile={profile} nights={view.nights} day={day} today={today}
-      demoSleep={view.status === "demo"} sleepCurrent={view.status === "ready" || view.status === "demo"} onSave={saveTrainingCycle}/>}
+    {overview ? (trainingCard || advice.priorities.length > 0 || sampleNote) && <div className="health-advice-main">
+      {trainingCard}
+      {(advice.priorities.length > 0 || sampleNote) && <div className="health-advice-focus">
+        <ul className="health-action-list" aria-label={en ? "Today's priorities" : "今日重点建议"} aria-live="polite">
+          {advice.priorities.map((item) => {
+            const label = { sleep: en ? "Sleep" : "睡眠", nutrition: en ? "Nutrition" : "营养", recovery: en ? "Recovery" : "恢复" }[item.category];
+            return <li key={item.code} data-advice={item.code}>
+              <span className="health-action-label">{label}</span>
+              <div>
+                <p className="health-action-finding">{en ? item.finding_en : item.finding_zh}</p>
+                <p className="health-action-next"><AdviceAction text={en ? item.action_en : item.action_zh}
+                  emphasis={en ? item.emphasis_en : item.emphasis_zh}/></p>
+              </div>
+            </li>;
+          })}
+        </ul>
+        {sampleNote}
+      </div>}
+    </div> : <>
+      <div className="health-priority" aria-live="polite">
+        {advice.priorities.map((item) => <p key={item.code} data-advice={item.code}>
+          {en ? item.finding_en : item.finding_zh} {item.action_en && <AdviceAction text={en ? item.action_en : item.action_zh}
+            emphasis={en ? item.emphasis_en : item.emphasis_zh}/>}
+        </p>)}
+      </div>
+      {sampleNote}
+      {trainingCard}
+    </>}
     <details className="health-disclosure">
-      <summary><Icon name="down" size={16}/>{en ? "Review the evidence" : "查看记录依据"}</summary>
+      <summary><Icon name="down" size={16}/>{en ? "Review the evidence" : "查看建议依据"}</summary>
       <div className="health-controls">
         <div className="health-period" role="group" aria-label={en ? "Advice window" : "建议的时间范围"}>
           {HEALTH_WINDOWS.map((days) => <button key={days} type="button" aria-pressed={window === days}

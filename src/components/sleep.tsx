@@ -169,7 +169,7 @@ export function SleepOverview({ view, day, today, rows, profile, steps, saveTrai
         {view.status === "demo" && <p className="sleep-caption">{en ? "Sample data" : "模拟数据"}</p>}
       </div>}
     </section>
-    <HealthAdvice assessment={assessment} steps={steps} view={view} rows={rows} profile={profile} day={day} today={today} now={now} training saveTrainingCycle={saveTrainingCycle}/>
+    <HealthAdvice overview assessment={assessment} steps={steps} view={view} rows={rows} profile={profile} day={day} today={today} now={now} training saveTrainingCycle={saveTrainingCycle}/>
   </div>;
 }
 
