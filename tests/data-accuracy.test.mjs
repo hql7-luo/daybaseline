@@ -102,7 +102,7 @@ test("muscle volume counts one direct working set with known RIR, while excludin
   assert.equal(arms.work, 0);
 });
 
-test("bedtime variability triggers bedtime advice without a wake-time claim", () => {
+test("bedtime variability is retained as evidence without a wake-time claim", () => {
   const nights = Array.from({ length: 30 }, (_, index) => {
     const day = shiftDay(today, -index);
     const end = Date.parse(day + "T16:00:00Z");
@@ -110,7 +110,7 @@ test("bedtime variability triggers bedtime advice without a wake-time claim", ()
       end_at: new Date(end).toISOString(), asleep_minutes: 430 };
   });
   const guidance = sleepGuidance(sleepQuality(nights, profile, [], today), false, new Date(today + "T18:00:00Z"));
-  assert.ok(guidance.some(({ code, action_zh }) => code === "bedtime" && /尝试入睡|睡前准备/.test(action_zh)));
+  assert.ok(guidance.some(({ code, actionable }) => code === "bedtime" && !actionable));
   assert.ok(guidance.every(({ code }) => code !== "wake-time"));
 });
 

@@ -91,3 +91,44 @@ test("sustained deep and core share shifts are measured independently from recov
   assert.ok(coreQuality.findings.includes("core-lower"));
   assert.equal(coreQuality.recoveryConcern, false);
 });
+
+test("sleep score normalizes known components and suppresses scores with sparse inputs", () => {
+  const noStages = sample(0, { awake_minutes: null, core_minutes: null, deep_minutes: null, rem_minutes: null });
+  const sparse = sleepQuality([noStages], profile, [], day).score;
+  assert.equal(sparse.value, null);
+  assert.equal(sparse.covered_weight, 40);
+  assert.equal(sparse.components.find(({ dimension }) => dimension === "stages").points, null);
+  const known = sleepQuality([{ ...noStages, awake_minutes: 10 }], profile, [], day).score;
+  assert.equal(known.value, 100);
+  assert.equal(known.covered_weight, 65);
+  assert.equal(known.continuity_source, "awake");
+  const past = sleepQuality(prior, profile, [], day).score;
+  assert.equal(past.value, null);
+  assert.equal(past.covered_weight, 0);
+});
+
+test("scoring separates split sleep, vitals, and sustained deep-sleep changes", () => {
+  const weak = Array.from({ length: 7 }, (_, offset) => sample(offset, { deep_minutes: 45, core_minutes: 285 }));
+  const short = sample(0, { asleep_minutes: 390, deep_minutes: 40, core_minutes: 245, rem_minutes: 105 });
+  const naps = [{ kind: "sleep_segments", id: day, payload: { day, segments: [{
+    kind: "nap", startAt: day + "T21:00:00Z", endAt: day + "T21:50:00Z",
+  }] } }];
+  const original = sleepQuality([...prior, ...weak.slice(1), short], profile, [], day);
+  const withNap = sleepQuality([...prior, ...weak.slice(1), short], profile, naps, day);
+  assert.deepEqual(original.score.sustained_lower_stages, ["deep"]);
+  assert.equal(original.score.components.find(({ dimension }) => dimension === "stages").points, 13);
+  assert.equal(withNap.score.supplement_credit_minutes, 25);
+  assert.ok(withNap.score.value > original.score.value);
+  assert.equal(withNap.score.components.find(({ dimension }) => dimension === "continuity").points,
+    original.score.components.find(({ dimension }) => dimension === "continuity").points);
+  const vitals = weak.map((entry) => ({ ...entry, resting_hr: 66, hrv_ms: 32 }));
+  const normal = sleepQuality([...prior, ...weak], profile, [], day);
+  const changed = sleepQuality([...prior, ...vitals], profile, [], day);
+  assert.deepEqual(changed.score, normal.score);
+  assert.ok(changed.findings.includes("vitals"));
+  const isolated = sleepQuality([...prior, ...weak.slice(1).map((entry) => ({
+    ...entry, core_minutes: 250, deep_minutes: 80,
+  })), short], profile, [], day).score;
+  assert.deepEqual(isolated.sustained_lower_stages, []);
+  assert.equal(isolated.components.find(({ dimension }) => dimension === "stages").points, 15);
+});

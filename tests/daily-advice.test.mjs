@@ -21,8 +21,23 @@ test("balanced logged meals do not require a snack or spending the remaining bud
   const advice = nutritionAdvice(meals, daily, day, evening);
   assert.equal(advice.state, "covered");
   assert.equal(advice.choice, null);
-  assert.match(advice.line.action_zh, /无需额外安排加餐/);
+  assert.match(advice.line.action_zh, /无需特意安排加餐/);
   assert.match(nutritionAdvice(meals, daily, day, evening, "hungry").line.action_zh, /可以正常加餐/);
+});
+
+test("154 g of 160 g and a 708 kcal planned deficit do not prompt a banana", () => {
+  const actual = [{
+    day, nutritionTarget: nutrition(1778, 160, 138.3, 65), nutritionIntake: nutrition(1670, 154, 107, 61.8),
+    uncomputedFood: 0, projectedBalance: 708, deficitGoal: { min: 600, max: 750 },
+  }];
+  const rows = [meal("lunch"), meal("dinner"), workout("strength", 60)];
+  for (const hunger of [undefined, "satisfied", "hungry"]) {
+    const result = nutritionAdvice(rows, actual, day, evening, hunger);
+    assert.equal(result.evidence.protein_near_goal, true);
+    assert.equal(result.evidence.remaining_kcal, 108);
+    assert.equal(result.state, "covered");
+    assert.equal(result.choice, null);
+  }
 });
 
 test("protein and carbs after basketball can produce a measured combo with a small or exhausted budget", () => {
@@ -42,7 +57,7 @@ test("suggestions reflect dinner timing, light workouts, known fat foods, and mi
   const oil = { name: "核桃", category: "其他", source: "label", defaultUnit: "g", defaultAmount: 20, basisGrams: 100,
     portions: {}, base: nutrition(650, 15, 14, 65) };
   const rows = [...meals, { kind: "food_preset", payload: { spec: oil, amount: 20, unit: "g", grams: 20 } }];
-  const fats = nutritionAdvice(rows, stats(nutrition(1850, 166, 235, 43)), day, evening);
+  const fats = nutritionAdvice(rows, stats(nutrition(1850, 166, 235, 43)), day, evening, "hungry");
   assert.ok(fats.choice.portions.some(({ name }) => name === "核桃"));
   assert.equal(fats.choice.from_history, true);
   assert.equal(nutritionAdvice(meals, stats(nutrition(1800, 110, 120, 53), 1), day, evening).state, "insufficient");
