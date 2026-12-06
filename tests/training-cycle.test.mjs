@@ -3,6 +3,7 @@ import test from "node:test";
 import { shiftDay } from "../src/lib/dates.ts";
 import { DEFAULT_PROFILE } from "../src/lib/model.ts";
 import { parseLocal } from "../src/lib/parse-food.ts";
+import { emptySnapshot, mergeRemote, visibleRows } from "../src/lib/persistence.ts";
 import { normalizeTrainingCycleSettings, recommendTraining, trainingCycle } from "../src/lib/training-cycle.ts";
 
 const today = "2026-11-28";
@@ -230,4 +231,61 @@ test("Recovery guidance considers consecutive strength dates and vigorous basket
   assert.equal(three.advice, "rest");
   assert.equal(three.evidence.consecutive, 3);
   assert.equal(three.cycle.next, trainingCycle([...rows, workout("legs", 3, ["legs"])], today).next);
+});
+
+// A cloud revision (including a Muse write) takes the same path as a browser save.
+test("training status follows cloud additions, amendments, and deletions for the selected date", () => {
+  const resting = { fatigue: "high", minutes: 45 };
+  const earlierBack = workout("earlier-back", 1, ["back"]);
+  const entry = { ...workout("new-strength", 0, ["chest"]), revision: 1, cursor: 2 };
+  const initial = mergeRemote(emptySnapshot(), [{ ...earlierBack, revision: 1, cursor: 1 }], true);
+  const read = (snapshot, day = today) => advice({ rows: visibleRows(snapshot), day }, resting);
+  assert.equal(read(initial).advice, "rest");
+
+  const added = mergeRemote(initial, [entry], true);
+  const finished = read(added);
+  assert.equal(finished.advice, "completed");
+  assert.deepEqual(finished.completed.muscles, ["chest"]);
+  assert.deepEqual(read(added, date(1)).completed.muscles, ["back"]);
+
+  const edit = { ...entry, revision: 2, cursor: 3, payload: { ...entry.payload, muscles: ["shoulders"] } };
+  const edited = mergeRemote(added, [edit], true);
+  assert.deepEqual(read(edited).completed.muscles, ["shoulders"]);
+  assert.equal(read(edited).cycle.next, "chest");
+
+  const removed = mergeRemote(edited, [{ ...edit, revision: 3, cursor: 4, payload: null }], true);
+  assert.equal(read(removed).advice, "rest");
+  assert.deepEqual(read(removed).completed.muscles, []);
+});
+
+test("training status shows distinct actual muscles and separates accessory and rotation extra work", () => {
+  const core = workout("light-core", 0, ["core"], { minutes: 15, intensity: "light" });
+  const back = workout("back", 0, ["back"], { minutes: 40 });
+  const chest = workout("chest", 0, [], { strengthDetails: [
+    { exerciseId: "bench", name: "Bench press", muscle: "chest", mode: "barbell", variant: "", sets: [] },
+  ] });
+  const light = advice({ rows: [core] });
+  assert.equal(light.completed.strength, false);
+  assert.deepEqual(light.accessoryMuscles, ["core"]);
+  assert.equal(light.cycle.next, "chest");
+
+  const combined = advice({ rows: [back, chest, { ...back, id: "same-session" }, core] });
+  assert.deepEqual(combined.completed.muscles, ["chest", "back"]);
+  assert.deepEqual(combined.accessoryMuscles, ["core"]);
+  assert.equal(combined.evidence.week, 1);
+  assert.equal(combined.cycle.next, "shoulders");
+  const unknown = advice({ rows: [workout("unknown-muscle", 0)] });
+  assert.equal(unknown.advice, "completed");
+  assert.deepEqual(unknown.completed.muscles, []);
+
+  const profile = { ...DEFAULT_PROFILE, trainingCycle: { extraMuscles: ["back", "core"] } };
+  const extra = workout("dedicated-extra", 0, ["back", "core"], { minutes: 45 });
+  const rows = [...fourSlots(), extra, { ...extra, id: "duplicate-extra" }];
+  const actualExtra = advice({ rows, profile });
+  assert.equal(actualExtra.advice, "completed");
+  assert.equal(actualExtra.extraCompleted, true);
+  assert.deepEqual(actualExtra.completed.muscles, ["back", "core"]);
+  assert.equal(actualExtra.cycle.next, "chest");
+  const extraFollowedByMain = advice({ rows: [...rows, { ...chest, payload: { ...chest.payload, time: 1 } }], profile });
+  assert.equal(extraFollowedByMain.extraCompleted, false);
 });
