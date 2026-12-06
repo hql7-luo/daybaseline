@@ -32,3 +32,28 @@
 .health-patterns, .health-sleep-change { display: grid; gap: 4px; margin: 0; padding: 7px 0 0; border-top: 1px solid var(--border); list-style: none; }
 .health-muse { margin-top: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .health-source { margin-top: 10px; }
+
+/* Let the overview card follow its content, including when only one action is available. */
+.card.home-health-advice { gap: 12px; padding-bottom: 12px; border-radius: 10px; box-shadow: 0 2px 5px #0000000d; }
+.health-advice-main { display: grid; align-items: start; gap: 12px 18px; min-width: 0; }
+.health-advice-main > .cycle-recommendation { border: 0; padding: 0; }
+.health-advice-focus { display: grid; gap: 6px; min-width: 0; }
+.health-action-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.health-action-list:empty { display: none; }
+.health-action-list > li {
+  display: grid; grid-template-columns: minmax(3.3rem, max-content) minmax(0, 1fr);
+  align-items: baseline; gap: 0 10px; min-width: 0; padding-block: 9px;
+}
+.health-action-list > li:first-child { padding-top: 4px; }
+.health-action-list > li:last-child { padding-bottom: 0; }
+.health-action-list > li + li { border-top: 1px solid var(--border); }
+.health-action-label { color: var(--accent-text); font-size: .79rem; font-weight: 680; }
+.health-action-finding { color: var(--ink); font-size: .89rem; font-weight: 620; }
+.health-action-next { margin-top: 3px; color: var(--soft); font-size: .86rem; line-height: 1.52; overflow-wrap: anywhere; }
+.home-health-advice > .health-disclosure { border-top: 1px solid var(--border); padding-top: 4px; }
+@media (min-width: 1120px) {
+  .health-advice-main:has(> .cycle-recommendation + .health-advice-focus) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
+  }
+}
+

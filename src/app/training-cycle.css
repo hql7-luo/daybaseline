@@ -44,9 +44,4 @@
 .cycle-advice-next b { color: var(--soft); font-weight: 570; }
 @media (max-width: 689px) {
   .overview-health > .health-advice { order: -1; }
-  .overview-health > .health-advice > .cycle-recommendation { grid-row: 2; border-top: 0; padding-top: 0; }
-}
-@media (min-width: 1120px) {
-  .overview-health > .health-advice { grid-template-areas: "head head" "training priority" "training note" "evidence evidence"; }
-  .overview-health > .health-advice > .cycle-recommendation { border-inline-start: 0; padding-inline: 0; }
 }

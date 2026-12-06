@@ -766,24 +766,8 @@ html[lang="en"] .training-dates .calendar-day span { white-space: nowrap; overfl
   .sleep-page { align-items: start; }
   .sleep-page > :not(.sleep-card, .health-advice) { grid-column: 1 / -1; }
   .sleep-page > .health-advice { grid-area: 1 / 2; }
-  .overview-health { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); align-items: stretch; }
+  .overview-health { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
   .sleep-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-/* On wide screens, put the two short recommendations on one row. */
-@media (min-width: 1120px) {
-  .overview-health > .health-advice {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
-    grid-template-rows: auto minmax(min-content, 1fr) auto auto;
-    grid-template-areas: "head head" "priority training" "note training" "evidence evidence";
-    align-items: start; align-content: stretch; gap: 12px 16px;
-  }
-  .overview-health > .health-advice > .card-head { grid-area: head; }
-  .overview-health > .health-advice > .health-priority { grid-area: priority; gap: 8px; }
-  .overview-health > .health-advice > .health-detail-note { grid-area: note; }
-  .overview-health > .health-advice > .cycle-recommendation {
-    grid-area: training; padding: 0 0 0 15px; border-top: 0; border-inline-start: 1px solid var(--border);
-  }
-  .overview-health > .health-advice > .health-disclosure { grid-area: evidence; border-top: 1px solid var(--border); }
 }
 .sleep-key { width: 100%; padding: 7px; border: 1px solid var(--border); border-radius: 8px; background: var(--inset); }
 
