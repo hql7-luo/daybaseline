@@ -127,3 +127,35 @@ test("stage-only changes stay in evidence and priorities are capped at three", (
   assert.ok(result.priorities.every(({ code }) => !code.includes("rem")));
   assert.ok(result.priorities.length <= 3);
 });
+
+// A day stays reviewable after Pacific midnight, using its own saved inputs.
+test("historical advice retains the sleep, recovery and nutrition findings after midnight", () => {
+  const main = workout("strength", 60);
+  const training = [0, 1, 2].map((offset) => ({ ...main, payload: { ...main.payload, day: shiftDay(day, -offset) } }));
+  const food = { kind: "food", id: "historic-food", payload: { day, meal: "dinner", name: "Example dinner",
+    amount: 1, unit: "serving", grams: null, spec: { defaultUnit: "serving", defaultAmount: 1, basisGrams: null,
+      base: nutrition(1670, 154, 107, 61.8) } } };
+  const mark = { kind: "food_day", id: day, payload: { day, complete: true, target: nutrition(1778, 160, 138.3, 65) } };
+  const today = shiftDay(day, 1);
+  const now = new Date("2026-12-06T08:25:00Z");
+  const options = { profile: { ...profile, smartFoodCompletion: false }, nights: [night(0)], day, today, now };
+  const rows = [...training, food, mark];
+  const result = dailyHealthAdvice({ ...options, rows });
+  assert.equal(result.date, day);
+  assert.deepEqual(result.priorities.map(({ code }) => code), ["short-night", "strength-recovery", "nutrition-history"]);
+  const history = result.priorities.find(({ category }) => category === "nutrition");
+  assert.match(history.finding_zh, /当天营养基本达标/);
+  assert.match(history.action_zh, /154 \/ 160 g/);
+  assert.match(history.action_zh, /估算热量(缺口|盈余)/);
+  assert.equal(result.nutrition, null);
+  assert.ok(!result.priorities.some(({ action_zh }) => /今晚|加餐/.test(action_zh)));
+
+  const incomplete = dailyHealthAdvice({ ...options, rows: [...training, food] });
+  const partial = incomplete.priorities.find(({ category }) => category === "nutrition");
+  assert.match(partial.finding_zh, /待核对/);
+  assert.doesNotMatch(partial.action_zh, /缺口|盈余/);
+  const noFood = dailyHealthAdvice({ ...options, rows: training });
+  assert.ok(!noFood.priorities.some(({ code }) => code === "nutrition-history"));
+  const newDay = dailyHealthAdvice({ ...options, day: today, rows });
+  assert.ok(!newDay.priorities.some(({ code }) => code === "nutrition-history"));
+});
