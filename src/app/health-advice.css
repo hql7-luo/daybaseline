@@ -33,13 +33,11 @@
 .health-muse { margin-top: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .health-source { margin-top: 10px; }
 
-/* Let the overview card follow its content, including when only one action is available. */
+/* Keep the advice card compact and align related actions across the desktop columns. */
 .card.home-health-advice { gap: 12px; padding-bottom: 12px; border-radius: 10px; box-shadow: 0 2px 5px #0000000d; }
 .health-advice-main { display: grid; align-items: start; gap: 12px 18px; min-width: 0; }
 .health-advice-main > .cycle-recommendation { border: 0; padding: 0; }
-.health-advice-focus { display: grid; gap: 6px; min-width: 0; }
-.health-action-list { display: grid; margin: 0; padding: 0; list-style: none; }
-.health-action-list:empty { display: none; }
+.health-action-list { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .health-action-list > li {
   display: grid; grid-template-columns: minmax(3.3rem, max-content) minmax(0, 1fr);
   align-items: baseline; gap: 0 10px; min-width: 0; padding-block: 9px;
@@ -51,9 +49,20 @@
 .health-action-finding { color: var(--ink); font-size: .89rem; font-weight: 620; }
 .health-action-next { margin-top: 3px; color: var(--soft); font-size: .86rem; line-height: 1.52; overflow-wrap: anywhere; }
 .home-health-advice > .health-disclosure { border-top: 1px solid var(--border); padding-top: 4px; }
+@media (min-width: 690px) {
+  .overview-health { align-items: stretch; }
+  .overview-health > .home-health-advice { display: flex; flex-direction: column; }
+  .home-health-advice > .health-disclosure { margin-block-start: auto; }
+}
 @media (min-width: 1120px) {
-  .health-advice-main:has(> .cycle-recommendation + .health-advice-focus) {
+  .health-advice-main:has(> .cycle-recommendation):has(> .health-advice-focus, > .health-advice-nutrition) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
   }
+  .health-advice-main:has(> .cycle-recommendation) > .health-advice-focus { grid-area: 1 / 2; }
+  .health-advice-paired:has(> .health-advice-focus, > .health-advice-nutrition) > .health-advice-recovery { grid-area: 2 / 1; }
+  .health-advice-nutrition { grid-area: 2 / 2; }
+  .health-advice-main > .health-detail-note { grid-column: 1 / -1; }
+  .health-advice-paired :is(.health-advice-recovery, .health-advice-nutrition) {
+    border-top: 1px solid var(--border); padding-top: 5px;
+  }
 }
-
