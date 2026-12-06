@@ -75,7 +75,7 @@ test("same stage proportions in shorter nights indicate duration rather than a c
   assert.equal(quality.findings.some((code) => code.endsWith("-lower")), false);
   const morning = sleepGuidance(quality, false, new Date(day + "T19:00:00Z"));
   const afternoon = sleepGuidance(quality, true, new Date(day + "T23:30:00Z"));
-  assert.match(morning[0].zh, /15–20 分钟/);
+  assert.match(morning[0].zh, /小睡约 20 分钟/);
   assert.doesNotMatch(afternoon[0].zh, /小睡/);
   assert.match(afternoon[0].zh, /尝试入睡/);
 });

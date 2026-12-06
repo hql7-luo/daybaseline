@@ -22,7 +22,7 @@ test("balanced logged meals do not require a snack or spending the remaining bud
   assert.equal(advice.state, "covered");
   assert.equal(advice.choice, null);
   assert.match(advice.line.action_zh, /无需特意安排加餐/);
-  assert.match(nutritionAdvice(meals, daily, day, evening, "hungry").line.action_zh, /可以正常加餐/);
+  assert.match(nutritionAdvice(meals, daily, day, evening, "hungry").line.action_zh, /可以正常少量加餐/);
 });
 
 test("154 g of 160 g and a 708 kcal planned deficit do not prompt a banana", () => {
@@ -40,17 +40,43 @@ test("154 g of 160 g and a 708 kcal planned deficit do not prompt a banana", () 
   }
 });
 
-test("protein and carbs after basketball can produce a measured combo with a small or exhausted budget", () => {
-  const incomplete = stats(nutrition(2250, 126, 161, 90));
-  const result = nutritionAdvice([...meals, sport], incomplete, day, evening);
-  assert.equal(result.evidence.meal, "snack");
-  assert.equal(result.evidence.loaded_training, true);
-  assert.equal(result.evidence.remaining_kcal, -50);
-  assert.equal(result.choice.portions.length, 2);
-  assert.ok(result.choice.total.protein >= 15 && result.choice.total.carbs >= 20);
-  assert.match(result.line.finding_zh, /100 分钟篮球/);
-  assert.match(result.line.action_zh, /可以按需要进食/);
-  assert.equal(nutritionAdvice([...meals, sport], incomplete, day, evening, "satisfied").choice, null);
+test("a large post-strength carb gap prompts food only within the remaining budget", () => {
+  const rows = [...meals, workout("strength", 60)];
+  const lowerCarbs = stats(nutrition(1890, 162, 138, 60));
+  const fit = nutritionAdvice(rows, lowerCarbs, day, evening);
+  assert.equal(fit.state, "suggested");
+  assert.match(fit.line.finding_zh, /训练后.*碳水/);
+  assert.ok(fit.choice.total.carbs > 0 && fit.choice.total.kcal <= 310);
+  assert.equal(nutritionAdvice(rows, lowerCarbs, day, evening, "satisfied").choice, null);
+  const over = nutritionAdvice([...meals, sport], stats(nutrition(2270, 126, 161, 90)), day, evening);
+  assert.equal(over.state, "routine");
+  assert.equal(over.choice, null);
+  assert.match(over.line.action_zh, /照常吃正餐/);
+});
+
+test("only an active flexible meal suppresses otherwise useful extra protein", () => {
+  const rows = [...meals.map((row) => ({ ...row, id: row.payload.meal })), sport];
+  const lowProtein = stats(nutrition(1750, 120, 232, 63));
+  const plain = nutritionAdvice(rows, lowProtein, day, evening);
+  assert.equal(plain.state, "suggested");
+  assert.match(plain.line.finding_zh, /蛋白质.*40 g/);
+  const tag = { kind: "flexible_meal", id: day + "-dinner",
+    payload: { day, meal: "dinner", foodIds: ["dinner"], marked: true } };
+  const tagged = nutritionAdvice([...rows, tag], lowProtein, day, evening);
+  assert.equal(tagged.state, "routine");
+  assert.equal(tagged.evidence.flexible_today, true);
+  assert.equal(tagged.choice, null);
+  assert.equal(nutritionAdvice([...rows, { ...tag, payload: { ...tag.payload, marked: false } }], lowProtein, day, evening).state, "suggested");
+});
+
+test("consecutive main strength dates can surface one specific recovery action", () => {
+  const main = workout("strength", 60);
+  const rows = [0, 1, 2].map((offset) => ({ ...main, payload: { ...main.payload, day: shiftDay(day, -offset) } }));
+  const result = dailyHealthAdvice({ rows, profile, nights: [], day, today: day, now: evening });
+  const recovery = result.priorities.filter(({ category }) => category === "recovery");
+  assert.equal(recovery.length, 1);
+  assert.equal(recovery[0].code, "strength-recovery");
+  assert.match(recovery[0].action_zh, /减一组/);
 });
 
 test("suggestions reflect dinner timing, light workouts, known fat foods, and missing values", () => {
