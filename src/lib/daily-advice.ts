@@ -4,7 +4,7 @@ import { flexibleMeals } from "./flexible-meals.ts";
 import { healthSummary, focusHealth, type HealthSummary } from "./health.ts";
 import { mealFoodPool, mealPortions } from "./meal-plan.ts";
 import { MEAL_LABELS, recordsOf, type FoodDraft, type Meal, type Nutrition, type Profile, type Row } from "./model.ts";
-import { foodTotals, MACROS, portionText, sum, whole, type Macro } from "./nutrition.ts";
+import { foodTotals, MACROS, number, portionText, sum, whole, type Macro } from "./nutrition.ts";
 import { sleepGuidance, sleepQuality } from "./sleep-quality.ts";
 import { hasRecoveryLoad, precedingMainStreak, trainingRole } from "./training-load.ts";
 import { translate } from "./locale.ts";
@@ -73,6 +73,14 @@ function foodChoice(rows: Row[], day: string, meal: Meal, needs: Macro[], gap: N
   return best;
 }
 
+// Use the same tolerance for current advice and completed-day summaries.
+function nutritionReferences(intake: Nutrition, target: Nutrition) {
+  const gap = { kcal: target.kcal - intake.kcal, protein: target.protein - intake.protein,
+    carbs: target.carbs - intake.carbs, fat: target.fat - intake.fat };
+  return { gap, proteinNearGoal: intake.protein >= target.protein * .95,
+    carbGap: gap.carbs >= Math.max(35, target.carbs * .25), fatGap: gap.fat >= Math.max(15, target.fat * .25) };
+}
+
 export function nutritionAdvice(rows: Row[], days: CalendarDayStats[], day: string, now: Date, hunger?: Hunger) {
   const current = days.find((entry) => entry.day === day);
   const recorded = new Set(recordsOf(rows, "food").filter(({ payload }) => payload.day === day).map(({ payload }) => payload.meal));
@@ -87,8 +95,8 @@ export function nutritionAdvice(rows: Row[], days: CalendarDayStats[], day: stri
   const target = current?.nutritionTarget;
   const intake = current?.nutritionIntake;
   if (!intake || !target || current.uncomputedFood > 0) return { evidence, state: "insufficient" as const, line: null, choice: null };
-  const remaining = target.kcal - intake.kcal;
-  const gap = { kcal: remaining, protein: target.protein - intake.protein, carbs: target.carbs - intake.carbs, fat: target.fat - intake.fat };
+  const { gap, proteinNearGoal, carbGap, fatGap } = nutritionReferences(intake, target);
+  const remaining = gap.kcal;
   const hour = hourLA(now);
   const meal = chooseMeal(hour, recorded, loaded, hunger);
   const allMain = mainMeals.every((item) => recorded.has(item));
@@ -102,10 +110,7 @@ export function nutritionAdvice(rows: Row[], days: CalendarDayStats[], day: stri
     && (minutes ?? 0) >= (intensity === "vigorous" ? 60 : 75));
   const finishedStrength = workouts.some((workout) => workout.kind === "strength"
     && hasRecoveryLoad({ ...workout, exercises: workout.exercises ?? [] }));
-  const proteinNearGoal = intake.protein >= target.protein * .95;
-  const carbGap = gap.carbs >= Math.max(35, target.carbs * .25);
   const strengthCarbGap = finishedStrength && gap.carbs >= Math.max(50, target.carbs * .3);
-  const fatGap = gap.fat >= Math.max(15, target.fat * .25);
   const regularMeal = meal !== null && meal !== "snack";
   const needs: Macro[] = [];
   if (!proteinNearGoal && gap.protein >= thresholds.protein) needs.push("protein");
@@ -168,6 +173,30 @@ export function nutritionAdvice(rows: Row[], days: CalendarDayStats[], day: stri
     total: choice.total, from_history: choice.from_history }, };
 }
 
+// Summarize an ended day from its own records, without creating a next-meal plan.
+function historicalNutritionLine(stats: CalendarDayStats | undefined): AdviceLine | null {
+  if (!stats?.nutritionIntake) return null;
+  const { nutritionIntake: intake, nutritionTarget: target } = stats;
+  if (!stats.foodComplete) return { category: "nutrition", code: "nutrition-history", score: 12,
+    finding_zh: "当天饮食记录待核对。", finding_en: "This day’s food log is pending review.",
+    action_zh: `已记录约 ${whole.format(intake.kcal)} kcal。`, action_en: `About ${whole.format(intake.kcal)} kcal logged.` };
+
+  const gaps = target && nutritionReferences(intake, target);
+  const deficit = stats.shortfall;
+  const withinReferences = gaps && gaps.proteinNearGoal && !gaps.carbGap && !gaps.fatGap
+    && gaps.gap.kcal > -150 && (deficit === null || deficit <= stats.deficitGoal.max + 150);
+  const protein = target ? `${number.format(intake.protein)} / ${number.format(target.protein)} g` : `${number.format(intake.protein)} g`;
+  const balance = deficit === null ? null : `${whole.format(Math.abs(deficit))} kcal`;
+  const balanceZh = deficit === null ? "" : deficit === 0 ? "，估算热量收支持平" : `，估算热量${deficit > 0 ? "缺口" : "盈余"} ${balance}`;
+  const balanceEn = deficit === null ? "" : deficit === 0 ? ", estimated calorie balance was even"
+    : `, estimated ${balance} ${deficit > 0 ? "deficit" : "surplus"}`;
+  return { category: "nutrition", code: "nutrition-history", score: 12,
+    finding_zh: withinReferences ? "当天营养基本达标。" : "当天饮食概况",
+    finding_en: withinReferences ? "Nutrition was broadly on target that day." : "Nutrition for this day",
+    action_zh: `蛋白质 ${protein}${balanceZh}。`,
+    action_en: `Protein ${protein}${balanceEn}.` };
+}
+
 const otherAdvice: Partial<Record<HealthSummary["priority"], AdviceLine>> = {
   "intake-review": { category: "nutrition", code: "intake-review", score: 91, finding_zh: "均重下降快于计划，同动作的可比工作组也多次回落。",
     finding_en: "Weight fell faster than planned and comparable sets repeatedly declined.",
@@ -197,8 +226,12 @@ export function dailyHealthAdvice({ rows, profile, nights, day, today, now, step
   const sleep = quality === undefined ? (nights ? sleepQuality(nights, profile, rows, day) : null) : quality;
   const filtered = rows.some((row) => !row.sample && row.payload && (row.kind === "food" || row.kind === "workout"))
     ? rows.filter((row) => !row.sample) : rows;
-  const nutrition = nutritionAvailable && day === today
-    ? nutritionAdvice(filtered, calendarStats(filtered, profile, shiftDay(day, -7), day, today, now, steps).days, day, now, hunger) : null;
+  const currentDay = day === today;
+  const pastDay = day < today;
+  const nutritionDays = nutritionAvailable && day <= today
+    ? calendarStats(filtered, profile, currentDay ? shiftDay(day, -7) : day, day, today, now, steps).days : [];
+  const nutrition = currentDay && nutritionDays.length ? nutritionAdvice(filtered, nutritionDays, day, now, hunger) : null;
+  const nutritionLine = pastDay ? historicalNutritionLine(nutritionDays[0]) : nutrition?.line;
   const loadedWork = recordsOf(filtered, "workout").map(({ payload }) => ({ ...payload, exercises: payload.exercises ?? [] }))
     .filter((workout) => workout.day <= day && hasRecoveryLoad(workout));
   const loaded = loadedWork.some((workout) => workout.day === day);
@@ -212,15 +245,15 @@ export function dailyHealthAdvice({ rows, profile, nights, day, today, now, step
   })();
   const other = otherAdvice[priority];
   if (other) important.push(other);
-  if (nutrition?.line) important.push(nutrition.line);
-  if (day === today) {
+  if (nutritionLine) important.push(nutritionLine);
+  if (currentDay || (pastDay && loaded)) {
     const mainDays = new Set(loadedWork.filter((workout) => trainingRole(workout) === "main").map(({ day }) => day));
     const streak = precedingMainStreak(mainDays, mainDays.has(day) ? shiftDay(day, 1) : day);
     if (streak >= 3) {
       important.push({ category: "recovery", code: "strength-recovery", score: 83,
         finding_zh: `已连续 ${streak} 天完成主要力量训练。`, finding_en: `Main strength sessions on ${streak} consecutive days.`,
         action_zh: "下次训练可以减一组，或安排轻松活动。", action_en: "Try one fewer set next session, or take an easy recovery day." });
-    } else if (loaded && !sleep?.findings.includes("short-night")) {
+    } else if (currentDay && loaded && !sleep?.findings.includes("short-night")) {
       important.push({ category: "recovery", code: "post-workout", score: 10,
         finding_zh: "今天已记录训练。", finding_en: "You logged a workout today.",
         action_zh: "训练后先喝点水，下一餐按平时吃。", action_en: "Have some water after training and eat your next meal as usual." });
