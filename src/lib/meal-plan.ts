@@ -8,7 +8,7 @@ const usableFoods = (food: FoodSpec) => !["补剂", "其他"].includes(food.cate
 const macros = ["protein", "carbs", "fat"] as const;
 
 // Portions stay close to familiar amounts. Only weighed servings get a rounded smaller/larger option.
-function portions(food: FoodDraft) {
+export function mealPortions(food: FoodDraft) {
   const actual = foodTotals(food)?.total;
   if (!actual || actual.kcal <= 0 || actual.kcal > 850 || (food.grams ?? 0) > 650) return [];
   if (food.unit !== "g") return [food];
@@ -16,16 +16,13 @@ function portions(food: FoodDraft) {
     .filter((grams) => grams >= 25 && grams <= 300).map((grams) => ({ ...food, amount: grams, grams }));
 }
 
-export function planNextMeal(rows: Row[], today: string, target: Nutrition | null, intake: Nutrition | null, unknown: number) {
-  const remaining = target ? target.kcal - (intake?.kcal ?? 0) : null;
-  if (!target || remaining === null || unknown > 0) return { status: "unavailable" as const, remaining, options: [] };
-  if (remaining < 250) return { status: "small" as const, remaining, options: [] };
-  const past = shiftDay(today, -45);
+export function mealFoodPool(rows: Row[], today: string, days: number, allow = usableFoods) {
+  const past = shiftDay(today, -days);
   const source = rows.some((row) => !row.sample && row.payload && (row.kind === "food" || row.kind === "food_preset"))
     ? rows.filter((row) => !row.sample) : rows;
   const pool = new Map<string, Candidate>();
   const add = (food: FoodDraft, frequency: number) => {
-    if (!food.spec || !usableFoods(food.spec) || !portions(food).length) return;
+    if (!food.spec || !allow(food.spec) || !mealPortions(food).length || typeof food.name !== "string" || !food.name.trim()) return;
     const key = normalize(food.spec.name || food.name);
     const current = pool.get(key);
     pool.set(key, { food: current?.food ?? food, frequency: (current?.frequency ?? 0) + frequency });
@@ -38,7 +35,14 @@ export function planNextMeal(rows: Row[], today: string, target: Nutrition | nul
   for (const { payload } of recent) add(payload, 1);
   for (const spec of CATALOG) add(spec.category === "蛋白质" && spec.defaultUnit === "个"
     ? fromSpec(spec, 2, spec.defaultUnit) : fromSpec(spec), 0);
-  const ranked = [...pool.values()].sort((a, b) => b.frequency - a.frequency);
+  return [...pool.values()].sort((a, b) => b.frequency - a.frequency);
+}
+
+export function planNextMeal(rows: Row[], today: string, target: Nutrition | null, intake: Nutrition | null, unknown: number) {
+  const remaining = target ? target.kcal - (intake?.kcal ?? 0) : null;
+  if (!target || remaining === null || unknown > 0) return { status: "unavailable" as const, remaining, options: [] };
+  if (remaining < 250) return { status: "small" as const, remaining, options: [] };
+  const ranked = mealFoodPool(rows, today, 45);
   const byCategory = (group: string) => ranked.filter(({ food }) => food.spec?.category === group).slice(0, 5);
   const mains = [...byCategory("蛋白质"), ...byCategory("餐馆")];
   const sides = byCategory("主食");
@@ -47,7 +51,7 @@ export function planNextMeal(rows: Row[], today: string, target: Nutrition | nul
   const needs = Object.fromEntries(macros.map((key) => [key, Math.max(0, target[key] - (intake ?? ZERO)[key])]));
   const choices: { foods: FoodDraft[]; total: Nutrition; rank: number; key: string }[] = [];
   for (const main of mains) for (const side of [null, ...sides]) for (const veg of vegetables) {
-    for (const one of portions(main.food)) for (const two of side ? portions(side.food) : [null]) for (const three of portions(veg.food)) {
+    for (const one of mealPortions(main.food)) for (const two of side ? mealPortions(side.food) : [null]) for (const three of mealPortions(veg.food)) {
       const foods = [one, ...(two ? [two] : []), three];
       const total = sum(foods.map((food) => foodTotals(food)!.total));
       if (total.kcal < Math.min(290, remaining * .82) || total.kcal > Math.min(remaining, 850)) continue;

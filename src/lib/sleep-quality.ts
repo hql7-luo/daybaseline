@@ -1,7 +1,7 @@
 import { hourLA, shiftDay, todayLA } from "./dates.ts";
 import { eventsInRange } from "./health-events.ts";
 import { recordsOf, type Profile, type Row } from "./model.ts";
-import { primarySleepSession, sleepDuration, sleepTrend, type Night } from "./sleep.ts";
+import { primarySleepSession, sleepClock, sleepDuration, sleepTrend, type Night } from "./sleep.ts";
 
 export const SLEEP_STAGES = ["core", "deep", "rem"] as const;
 type Stage = typeof SLEEP_STAGES[number];
@@ -73,6 +73,7 @@ export type SleepFinding = "short-night" | "short-week" | "rem-lower" | "rem-hig
 export function sleepQuality(nights: Night[], profile: Profile, rows: Row[], day: string) {
   const week = sleepTrend(nights, day, 7, rows);
   const month = sleepTrend(nights, day, 30, rows);
+  const short = sleepTrend(nights, day, 3, rows);
   const recent = week.slots.flatMap(({ night }) => night ? [night] : []);
   const baseline = month.slots.slice(0, -7).flatMap(({ night }) => night ? [night] : []);
   const prior = sleepTrend(baseline, shiftDay(day, -7), 23);
@@ -120,26 +121,25 @@ export function sleepQuality(nights: Night[], profile: Profile, rows: Row[], day
   if (dailySleep?.mainMinutes != null && dailySleep.mainMinutes <= goal - 45) findings.push("short-night");
   else if (week.count >= 4 && week.average !== null && week.average <= goal - 30) findings.push("short-week");
   if (heart.changed && hrv.changed) findings.push("vitals");
-  if (awake.changed || efficiency.changed) findings.push("continuity");
+  if (awake.changed || efficiency.changed || asleepShare.changed) findings.push("continuity");
   for (const { key } of timing) findings.push(key === "bedtime" ? "bedtime" : "wake-time");
   const measures = { total, core, deep, rem, awake, efficiency, asleepShare, heart, hrv };
   const changes = SLEEP_STAGES.filter((stage) => measures[stage].interpretation === "composition").sort((a, b) =>
     Math.abs(measures[b].share.recent! - measures[b].share.baseline!) - Math.abs(measures[a].share.recent! - measures[a].share.baseline!));
-  const primaryChange = changes.find((stage) => measures[stage].direction !== null &&
-    measures[stage].direction === measures[stage].share.direction) ?? changes[0];
-  if (primaryChange) findings.push(`${primaryChange}-${measures[primaryChange].share.direction!}`);
+  for (const stage of changes) findings.push(`${stage}-${measures[stage].share.direction!}`);
   if (!findings.length) findings.push(week.count >= 4 && baseline.length >= 7 && week.average !== null && week.average >= goal - 30 ? "steady" : "limited");
   return { date: day, night_recorded: Boolean(night), last_recorded_date: month.slots.findLast((slot) => slot.night)?.day ?? null, goal_minutes: goal, phases,
     windows: [{ days: 7, nights: week.count, average_minutes: week.average, bedtime: week.bedtime, wake: week.wake },
-      { days: 30, nights: month.count, average_minutes: month.average, bedtime: month.bedtime, wake: month.wake }],
+      { days: 30, nights: month.count, average_minutes: month.average, bedtime: month.bedtime, wake: month.wake },
+      { days: 3, nights: short.count, average_minutes: short.average, bedtime: short.bedtime, wake: short.wake }],
     baseline_nights: baseline.length, measures, daily_sleep: dailySleep,
-    context: { loaded_sessions_7_days: sessions.length, events }, findings: findings.slice(0, 3), recoveryConcern };
+    context: { loaded_sessions_7_days: sessions.length, events }, findings, recoveryConcern };
 }
 
 export const sleepFindingCopy: Record<SleepFinding, readonly [string, string]> = {
   "short-night": ["昨晚明显低于个人睡眠目标，今晚优先留足睡眠时间。", "Last night was well below your goal. Leave more time for sleep tonight."],
   "short-week": ["近一周平均睡眠低于个人目标，优先留出稳定的睡眠窗口。", "Average sleep this week was below your goal. Protect a consistent sleep window."],
-  "rem-lower": ["近一周 REM 占比持续低于个人基线，继续观察几晚。", "Estimated REM share has been below your baseline on several nights."],
+  "rem-lower": ["近一周 REM 占比持续低于个人基线。", "Estimated REM share has been below your baseline on several nights."],
   "rem-higher": ["近一周 REM 占比持续高于个人基线。", "Estimated REM share has been above your baseline on several nights."],
   "deep-lower": ["近一周深睡占比持续低于个人基线。", "Estimated deep sleep share has been below your baseline on several nights."],
   "deep-higher": ["近一周深睡占比持续高于个人基线。", "Estimated deep sleep share has been above your baseline on several nights."],
@@ -148,10 +148,54 @@ export const sleepFindingCopy: Record<SleepFinding, readonly [string, string]> =
   continuity: ["近期清醒时间增加或区间睡眠占比下降，睡眠可能更容易中断。", "More awake time or a lower asleep share suggests less continuous sleep."],
   bedtime: ["近期入睡时间波动增大。", "Bedtime varied more than usual."],
   "wake-time": ["近期起床时间波动增大。", "Wake time varied more than usual."],
-  vitals: ["近期静息心率偏高且 HRV 偏低，结合身体感受和训练负荷观察恢复。", "Resting heart rate was higher and HRV lower than usual. Consider how you feel and your recent training load."],
+  vitals: ["近期多晚静息心率高于个人基线，HRV 同时偏低。", "Resting heart rate was higher and HRV lower than your baseline on several nights."],
   steady: ["近期睡眠时长接近个人目标，可用指标未见持续偏离。", "Recent sleep was close to your goal, with no sustained change in the available readings."],
   limited: ["目前记录不足以判断睡眠质量趋势。", "There are too few readings for a sleep-quality trend."],
 };
+
+const clockMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+const circularDelta = (a: number, b: number) => (a - b + 2160) % 1440 - 720;
+const clockLabel = (minutes: number) => {
+  const value = (minutes + 2880) % 1440;
+  return [Math.floor(value / 60), value % 60].map((part) => String(part).padStart(2, "0")).join(":");
+};
+
+// Use the logged window around midnight. Advance gently and keep all suggested times in the future.
+export function sleepSchedule(quality: ReturnType<typeof sleepQuality>, loaded: boolean, now: Date) {
+  if (quality.date !== todayLA(now)) return null;
+  const order = [{ days: 3, minimum: 2, weight: 4 }, { days: 7, minimum: 3, weight: 3 }, { days: 30, minimum: 6, weight: 2 }];
+  const usable = order.flatMap(({ days, minimum, weight }) => {
+    const period = quality.windows.find((window) => window.days === days);
+    const bedtime = period?.bedtime;
+    const wake = period?.wake;
+    return period && bedtime && wake && period.nights >= minimum && bedtime.spread <= 300 && wake.spread <= 360
+      ? [{ days, nights: period.nights, bedtime: clockMinutes(bedtime.typical), wake: clockMinutes(wake.typical), weight }] : [];
+  });
+  if (!usable.length) return null;
+  const usualTime = (key: "bedtime" | "wake") => {
+    const anchor = usable[0][key];
+    return anchor + usable.reduce((total, period) => total + circularDelta(period[key], anchor) * period.weight, 0)
+      / usable.reduce((total, period) => total + period.weight, 0);
+  };
+  const bedtime = usualTime("bedtime");
+  const wake = usualTime("wake");
+  const elapsed = (wake - bedtime + 1440) % 1440;
+  const recentShortfall = Math.max(0, quality.goal_minutes - (quality.windows[0].average_minutes ?? quality.goal_minutes));
+  const shortfall = Math.max(0, quality.goal_minutes - (quality.daily_sleep?.mainMinutes ?? quality.goal_minutes));
+  const adjusted = Math.max(quality.goal_minutes - elapsed, recentShortfall, shortfall);
+  const napped = (quality.daily_sleep?.extraMinutes ?? 0) >= 30;
+  const advance = adjusted >= 45 ? (napped ? 15 : loaded || recentShortfall >= 30 ? 45 : 30) : adjusted >= 20 ? 15 : 0;
+  const nightMinute = (value: number) => (value + 1440) % 1440 < 480 ? (value + 1440) % 1440 + 1440 : (value + 1440) % 1440;
+  const local = clockMinutes(sleepClock(now.toISOString()));
+  const current = local < 360 ? local + 1440 : local;
+  const target = Math.round((nightMinute(bedtime) - advance) / 15) * 15;
+  const start = Math.max(target - 15, Math.ceil((current + 30) / 15) * 15);
+  if (start > target + 60) return null;
+  return { prepare: clockLabel(start - 30), in_bed: clockLabel(start - 15), asleep_from: clockLabel(start),
+    asleep_until: clockLabel(start + 30), usual_onset: clockLabel(Math.round(bedtime)), usual_wake: clockLabel(Math.round(wake)),
+    advance_minutes: Math.max(0, Math.round(nightMinute(bedtime) - (start + 15))),
+    windows: usable.map(({ days, nights }) => ({ days, nights })) };
+}
 
 // Both the website and Connector use the same date, evidence and local-time rules.
 export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, trainingToday: boolean, now: Date) {
@@ -159,12 +203,28 @@ export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, training
   const nap = current && hourLA(now) >= 6 && hourLA(now) < 15;
   const measure = quality.measures;
   const minutes = (n: number, en: boolean) => sleepDuration(Math.round(n), en);
+  const schedule = sleepSchedule(quality, trainingToday, now);
   return quality.findings.map((code) => {
     const [defaultZh, defaultEn] = sleepFindingCopy[code];
     let zh = defaultZh;
     let en = defaultEn;
     let actionZh = "";
     let actionEn = "";
+    let emphasisZh = "";
+    let emphasisEn = "";
+    const useSchedule = () => {
+      if (schedule) {
+        emphasisZh = `${schedule.prepare} 开始准备，${schedule.in_bed} 上床，${schedule.asleep_from}–${schedule.asleep_until} 尝试入睡`;
+        emphasisEn = `wind down at ${schedule.prepare}, get into bed at ${schedule.in_bed}, and aim for sleep around ${schedule.asleep_from}–${schedule.asleep_until}`;
+        actionZh = `今晚可以 ${emphasisZh}。`;
+        actionEn = `Tonight, try to ${emphasisEn}.`;
+      } else {
+        actionZh = current ? "暂无法给出合适的具体时间。可以在接近平常的就寝时间时留约 30 分钟做睡前准备。" :
+          "下一晚可以按平常的作息留约 30 分钟做睡前准备。";
+        actionEn = current ? "A specific time is unavailable. Leave about 30 minutes to wind down near your usual bedtime." :
+          "Leave about 30 minutes to wind down near your usual bedtime the next night.";
+      }
+    };
     if (code === "short-night" || code === "short-week") {
       const daily = code === "short-night";
       const logged = daily ? quality.daily_sleep?.mainMinutes : quality.windows[0].average_minutes;
@@ -174,28 +234,26 @@ export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, training
         zh = `${daily ? quality.phases?.includesAdditionalSleep ? "当天合计睡眠" : current ? "昨晚" : "这晚" : "近一周平均"}比个人睡眠目标少约 ${zhDiff}。`;
         en = `${daily ? quality.phases?.includesAdditionalSleep ? "Total recorded sleep was" : current ? "Last night was" : "This night was" : "The 7-day average was"} about ${enDiff} below your sleep goal.`;
       }
-      actionZh = current ? "今晚提前 30–60 分钟准备睡觉。" : "下一晚可以提前 30–60 分钟准备睡觉。";
-      actionEn = current ? "Start winding down 30–60 minutes earlier tonight." : "Start winding down 30–60 minutes earlier the next night.";
+      useSchedule();
       if (nap && !quality.daily_sleep?.extraMinutes) {
         actionZh += " 如果白天明显困倦，可以在下午 3 点前小睡 15–20 分钟。";
         actionEn += " If you feel very sleepy, consider a 15–20 minute nap before 3 p.m.";
       }
       if (current && quality.daily_sleep?.extraMinutes) {
-        actionZh += ` 今天已补觉 ${minutes(quality.daily_sleep.extraMinutes, false)}，今晚保持原定作息。`;
-        actionEn += ` You already logged ${minutes(quality.daily_sleep.extraMinutes, true)} of additional sleep today. Keep your usual schedule tonight.`;
-      }
-      if (current && trainingToday) {
-        actionZh += " 今天已训练，接下来优先吃够、补水和休息。";
-        actionEn += " After today's workout, prioritize a meal, fluids and rest.";
+        actionZh += ` 今天另有 ${minutes(quality.daily_sleep.extraMinutes, false)} 的补觉记录。`;
+        actionEn += ` An additional ${minutes(quality.daily_sleep.extraMinutes, true)} of sleep was logged today.`;
       }
     } else if (code === "continuity") {
       if (measure.awake.changed && measure.awake.recent !== null && measure.awake.baseline !== null) {
         const delta = measure.awake.recent - measure.awake.baseline;
         zh = `近一周多晚的已记录清醒时间比平时多，中位数增加约 ${minutes(delta, false)}。`;
         en = `Recorded awake time increased on several nights, with a median rise of about ${minutes(delta, true)}.`;
-      } else {
+      } else if (measure.efficiency.changed) {
         zh = "近期有实际卧床记录的几晚，睡眠效率比个人基线低。";
         en = "On several nights with measured time in bed, sleep efficiency was below your baseline.";
+      } else {
+        zh = "近期多晚在入睡到起床的区间里，估算睡眠占比低于个人基线。";
+        en = "The estimated share of time asleep between sleep onset and waking was below your baseline on several nights.";
       }
       actionZh = "可以回看晚间咖啡因、饮酒或压力是否有变化。";
       actionEn = "Check whether evening caffeine, alcohol or stress changed.";
@@ -208,6 +266,7 @@ export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, training
       }
       actionZh = bedtime ? "未来几晚可以在相近时间开始睡前准备。" : "未来几天尽量在相近时间起床。";
       actionEn = bedtime ? "Start winding down around the same time over the next few evenings." : "Aim to wake around the same time over the next few days.";
+      if (bedtime && current) useSchedule();
     } else if (code === "vitals") {
       actionZh = current && trainingToday ? "今天的训练已完成，接下来留出恢复时间。" :
         "如果下次训练前仍明显疲劳，可降低强度，工作组留几次余力。";
@@ -222,10 +281,14 @@ export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, training
         zh = `近一周的${label[0]}占比多晚${share.direction === "lower" ? "低于" : "高于"}平时，中位数相差约 ${delta} 个百分点。`;
         en = `Estimated ${label[1]} share changed on several nights, by about ${delta} percentage points at the median.`;
       }
-      actionZh = "继续看几晚的趋势，结合白天的精神和训练感受。";
-      actionEn = "Watch the next few nights alongside how you feel during the day and at training.";
+      const absolute = measure[stage];
+      if (absolute.changed && absolute.recent !== null && absolute.baseline !== null) {
+        zh += `阶段时长的中位数也${absolute.direction === "lower" ? "少" : "多"}约 ${minutes(Math.abs(absolute.recent - absolute.baseline), false)}。`;
+        en += ` Median time in that stage was also ${minutes(Math.abs(absolute.recent - absolute.baseline), true)} ${absolute.direction === "lower" ? "lower" : "higher"}.`;
+      }
     }
     return { code, finding_zh: zh, finding_en: en, action_zh: actionZh, action_en: actionEn,
+      emphasis_zh: emphasisZh, emphasis_en: emphasisEn, actionable: Boolean(actionZh),
       zh: [zh, actionZh].filter(Boolean).join(" "), en: [en, actionEn].filter(Boolean).join(" ") };
   });
 }
