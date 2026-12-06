@@ -236,12 +236,12 @@ export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, training
       if (schedule) {
         emphasisZh = `${schedule.prepare} 开始准备，${schedule.in_bed} 上床，${schedule.asleep_from}–${schedule.asleep_until} 尝试入睡`;
         emphasisEn = `wind down at ${schedule.prepare}, get into bed at ${schedule.in_bed}, and aim for sleep around ${schedule.asleep_from}–${schedule.asleep_until}`;
-        actionZh = `今晚可以 ${emphasisZh}。`;
+        actionZh = `今晚 ${emphasisZh}。`;
         actionEn = `Tonight, try to ${emphasisEn}.`;
       } else {
-        actionZh = current ? "暂无法给出合适的具体时间。可以在接近平常的就寝时间时留约 30 分钟做睡前准备。" :
+        actionZh = current ? "睡前留约 30 分钟放松。" :
           "下一晚可以按平常的作息留约 30 分钟做睡前准备。";
-        actionEn = current ? "A specific time is unavailable. Leave about 30 minutes to wind down near your usual bedtime." :
+        actionEn = current ? "Set aside about 30 minutes to wind down before bed." :
           "Leave about 30 minutes to wind down near your usual bedtime the next night.";
       }
     };
@@ -251,7 +251,7 @@ export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, training
       if (logged != null) {
         const zhDiff = minutes(quality.goal_minutes - logged, false);
         const enDiff = minutes(quality.goal_minutes - logged, true);
-        zh = `${daily ? quality.phases?.includesAdditionalSleep ? "当天合计睡眠" : current ? "昨晚" : "这晚" : "近一周平均"}比个人睡眠目标少约 ${zhDiff}。`;
+        zh = `${daily ? quality.phases?.includesAdditionalSleep ? "当天合计睡眠" : current ? "昨晚" : "这晚" : "近一周平均"}比睡眠目标少约 ${zhDiff}。`;
         en = `${daily ? quality.phases?.includesAdditionalSleep ? "Total recorded sleep was" : current ? "Last night was" : "This night was" : "The 7-day average was"} about ${enDiff} below your sleep goal.`;
       }
       if (deepLower && !quality.findings.includes("continuity") && !quality.findings.includes("night-continuity")) {
@@ -260,12 +260,8 @@ export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, training
       }
       useSchedule();
       if (nap && !quality.daily_sleep?.extraMinutes) {
-        actionZh += " 如果白天明显困倦，可以在下午 3 点前小睡 15–20 分钟。";
-        actionEn += " If you feel very sleepy, consider a 15–20 minute nap before 3 p.m.";
-      }
-      if (current && quality.daily_sleep?.extraMinutes) {
-        actionZh += ` 今天另有 ${minutes(quality.daily_sleep.extraMinutes, false)} 的补觉记录。`;
-        actionEn += ` An additional ${minutes(quality.daily_sleep.extraMinutes, true)} of sleep was logged today.`;
+        actionZh += " 白天困的话，可以在下午 3 点前小睡约 20 分钟。";
+        actionEn += " If you feel sleepy, take a short nap of about 20 minutes before 3 p.m.";
       }
     } else if (code === "continuity" || code === "night-continuity") {
       if (code === "night-continuity") {
@@ -306,9 +302,9 @@ export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, training
         en = `${bedtime ? "Bedtimes" : "Wake times"} this week spanned about ${minutes(spread, true)}.`;
       }
     } else if (code === "vitals") {
-      actionZh = current && trainingToday ? "今天的训练已完成，接下来留出恢复时间。" :
+      actionZh = current && trainingToday ? "下一次训练先用轻一档的重量热身，再按状态加重。" :
         "如果下次训练前仍明显疲劳，可降低强度，工作组留几次余力。";
-      actionEn = current && trainingToday ? "After today's workout, leave time to recover." :
+      actionEn = current && trainingToday ? "Start your next workout with a lighter warm-up and build up if you feel ready." :
         "If you're still noticeably fatigued before your next workout, ease off and leave a few reps in reserve.";
     } else if (code.includes("-lower") || code.includes("-higher")) {
       const stage = code.split("-")[0] as Stage;
