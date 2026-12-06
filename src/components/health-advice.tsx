@@ -3,7 +3,7 @@
 import type { StepIndex } from "../lib/steps";
 import { TrainingRecommendation, type SaveTrainingCycle } from "./training-cycle";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { HEALTH_WINDOWS, focusHealth, healthSummary, type HealthSummary, type HealthWindow } from "../lib/health";
 import { deficitGoal, weeklyLossGoal } from "../lib/energy";
 import { number, whole } from "../lib/nutrition";
@@ -227,6 +227,8 @@ export function HealthAdvice({ overview = false, assessment, view, rows, profile
   const { language } = useLanguage();
   const en = language === "en";
   const [selection, setSelection] = useState<{ window: HealthWindow; day: string } | null>(null);
+  const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const evidenceId = useId();
   const summaries = useMemo(() => HEALTH_WINDOWS.map((window) => healthSummary({ rows, profile, nights: view.nights, day, today, window, steps,
     demoSleep: view.status === "demo", sleepCurrent: view.status === "ready" || view.status === "demo" })), [rows, profile, view.nights, view.status, day, today, steps]);
   const focus = focusHealth(summaries[0], summaries[1], summaries[2]);
@@ -243,11 +245,56 @@ export function HealthAdvice({ overview = false, assessment, view, rows, profile
     ? <p className="health-detail-note">{en ? "Based on sample data" : "以上基于示例记录"}</p> : null;
   const trainingCard = training ? <TrainingRecommendation steps={steps} rows={rows} profile={profile} nights={view.nights} day={day} today={today}
     demoSleep={view.status === "demo"} sleepCurrent={sleepCurrent} onSave={saveTrainingCycle}/> : null;
+  const evidenceLabel = en ? "Review the evidence" : "查看建议依据";
+  const evidenceToggle = <button type="button" className="health-evidence-toggle" aria-expanded={evidenceOpen}
+    aria-controls={evidenceId} onClick={() => setEvidenceOpen(!evidenceOpen)}>
+    <Icon name="down" size={16}/>{evidenceLabel}
+  </button>;
+  const evidence = <>
+    <div className="health-controls">
+      <div className="health-period" role="group" aria-label={en ? "Advice window" : "建议的时间范围"}>
+        {HEALTH_WINDOWS.map((days) => <button key={days} type="button" aria-pressed={window === days}
+          onClick={() => setSelection({ window: days, day })}>{en ? `${days} ${days === 1 ? "day" : "days"}` : `${days} 天`}</button>)}
+      </div>
+      <p className="health-detail-note">{dateRange(summary.start, summary.end)}</p>
+    </div>
+    <div className="health-evidence-grid">
+      <FoodEvidence summary={summary} en={en}/>
+      {advice.nutrition && <section className="health-evidence">
+        <h3>{en ? "Next meal basis" : "下一餐建议依据"}</h3>
+        <p className="health-detail-note">{en ? "Completed food logs in the last 7 days" : "近 7 天可比较的完整饮食记录"} · {advice.nutrition.evidence.prior_complete_days}/7</p>
+        {advice.nutrition.choice && <p className="health-detail-note">{advice.nutrition.choice.from_history
+          ? (en ? "Includes portions from your food history or saved foods." : "搭配包含历史饮食或常吃食物中的份量。")
+          : (en ? "Portions are based on the food reference library." : "搭配份量来自现有营养参考库。")}</p>}
+      </section>}
+      <WeightEvidence summary={summary} profile={profile} en={en}/>
+      <StrengthEvidence summary={summary} en={en}/>
+      <SleepEvidence summary={summary} status={view.status} en={en}/>
+      {quality && <section className="health-evidence">
+        <h3>{en ? "Sleep trend basis" : "睡眠趋势依据"}</h3>
+        <p>{en ? `Last 7 days ${quality.windows[0].nights}/7 nights · personal baseline ${quality.baseline_nights}/23 nights` :
+          `近 7 天记录 ${quality.windows[0].nights}/7 晚 · 个人基线 ${quality.baseline_nights}/23 晚`}</p>
+        <SleepScoreBasis score={quality.score} en={en}/>
+        {advice.sleep_evidence.filter(({ code }) => code.endsWith("-lower") || code.endsWith("-higher")
+          || code === "bedtime" || code === "wake-time").map((item) =>
+          <p key={item.code}>{en ? item.finding_en : item.finding_zh}</p>)}
+        <a className="text-link" href="#sleep">{en ? "Stage minutes, shares and comparisons" : "各阶段时长、占比与个人对照"}</a>
+      </section>}
+    </div>
+    {muse && <div className="muse-advice health-muse"><span>{en ? "Muse · synced nightly advice" : "Muse · 同步的当晚建议"}</span><p>{muse.advice}</p></div>}
+    <p className="health-detail-note health-source">{en ? "DayBaseline generates these suggestions in your browser from your records and goals." :
+      "日衡在浏览器中根据你的记录和目标生成建议。"}</p>
+  </>;
+
   return <section className={`card padded health-advice${overview ? " home-health-advice" : ""}`}>
     <CardHead title={en ? "Health advice" : "健康建议"} icon="sparkle"/>
-    {overview ? (trainingCard || advice.priorities.length > 0 || sampleNote) && <div className="health-advice-main">
-      {trainingCard}
+    {overview ? <div className="health-advice-main">
+      {trainingCard && <div className="health-advice-training">
+        {trainingCard}
+        {evidenceToggle}
+      </div>}
       <HealthActionList items={advice.priorities} en={en}/>
+      {!trainingCard && evidenceToggle}
       {sampleNote}
     </div> : <>
       <div className="health-priority" aria-live="polite">
@@ -259,41 +306,11 @@ export function HealthAdvice({ overview = false, assessment, view, rows, profile
       {sampleNote}
       {trainingCard}
     </>}
-    <details className="health-disclosure">
-      <summary><Icon name="down" size={16}/>{en ? "Review the evidence" : "查看建议依据"}</summary>
-      <div className="health-controls">
-        <div className="health-period" role="group" aria-label={en ? "Advice window" : "建议的时间范围"}>
-          {HEALTH_WINDOWS.map((days) => <button key={days} type="button" aria-pressed={window === days}
-            onClick={() => setSelection({ window: days, day })}>{en ? `${days} ${days === 1 ? "day" : "days"}` : `${days} 天`}</button>)}
-        </div>
-        <p className="health-detail-note">{dateRange(summary.start, summary.end)}</p>
-      </div>
-      <div className="health-evidence-grid">
-        <FoodEvidence summary={summary} en={en}/>
-        {advice.nutrition && <section className="health-evidence">
-          <h3>{en ? "Next meal basis" : "下一餐建议依据"}</h3>
-          <p className="health-detail-note">{en ? "Completed food logs in the last 7 days" : "近 7 天可比较的完整饮食记录"} · {advice.nutrition.evidence.prior_complete_days}/7</p>
-          {advice.nutrition.choice && <p className="health-detail-note">{advice.nutrition.choice.from_history
-            ? (en ? "Includes portions from your food history or saved foods." : "搭配包含历史饮食或常吃食物中的份量。")
-            : (en ? "Portions are based on the food reference library." : "搭配份量来自现有营养参考库。")}</p>}
-        </section>}
-        <WeightEvidence summary={summary} profile={profile} en={en}/>
-        <StrengthEvidence summary={summary} en={en}/>
-        <SleepEvidence summary={summary} status={view.status} en={en}/>
-        {quality && <section className="health-evidence">
-          <h3>{en ? "Sleep trend basis" : "睡眠趋势依据"}</h3>
-          <p>{en ? `Last 7 days ${quality.windows[0].nights}/7 nights · personal baseline ${quality.baseline_nights}/23 nights` :
-            `近 7 天记录 ${quality.windows[0].nights}/7 晚 · 个人基线 ${quality.baseline_nights}/23 晚`}</p>
-          <SleepScoreBasis score={quality.score} en={en}/>
-          {advice.sleep_evidence.filter(({ code }) => code.endsWith("-lower") || code.endsWith("-higher")
-            || code === "bedtime" || code === "wake-time").map((item) =>
-            <p key={item.code}>{en ? item.finding_en : item.finding_zh}</p>)}
-          <a className="text-link" href="#sleep">{en ? "Stage minutes, shares and comparisons" : "各阶段时长、占比与个人对照"}</a>
-        </section>}
-      </div>
-      {muse && <div className="muse-advice health-muse"><span>{en ? "Muse · synced nightly advice" : "Muse · 同步的当晚建议"}</span><p>{muse.advice}</p></div>}
-      <p className="health-detail-note health-source">{en ? "DayBaseline generates these suggestions in your browser from your records and goals." :
-        "日衡在浏览器中根据你的记录和目标生成建议。"}</p>
-    </details>
+    {overview ? <div id={evidenceId} className="health-overview-evidence" hidden={!evidenceOpen}>
+      {evidence}
+    </div> : <details className="health-disclosure">
+      <summary><Icon name="down" size={16}/>{evidenceLabel}</summary>
+      {evidence}
+    </details>}
   </section>;
 }
