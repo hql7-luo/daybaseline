@@ -39,18 +39,18 @@
 .health-advice-main > .cycle-recommendation { border: 0; padding: 0; }
 .health-action-list { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .health-action-list > li {
-  display: grid; grid-template-columns: minmax(3.3rem, max-content) minmax(0, 1fr);
-  align-items: baseline; gap: 0 10px; min-width: 0; padding-block: 9px;
+  min-width: 0; padding-block: 9px;
 }
 .health-action-list > li:first-child { padding-top: 4px; }
 .health-action-list > li:last-child { padding-bottom: 0; }
 .health-action-list > li + li { border-top: 1px solid var(--border); }
-.health-action-label { color: var(--accent-text); font-size: .79rem; font-weight: 680; }
+.health-action-label { display: block; margin-bottom: 3px; color: var(--muted); font-size: .75rem; font-weight: 600; }
 .health-action-finding { color: var(--ink); font-size: .89rem; font-weight: 620; }
 .health-action-next { margin-top: 3px; color: var(--soft); font-size: .86rem; line-height: 1.52; overflow-wrap: anywhere; }
 .home-health-advice > .health-disclosure { border-top: 1px solid var(--border); padding-top: 4px; }
 @media (min-width: 690px) {
   .overview-health { align-items: stretch; }
+  .overview-health:has(> .home-health-advice > .health-disclosure[open]) { align-items: start; }
   .overview-health > .home-health-advice { display: flex; flex-direction: column; }
   .home-health-advice > .health-disclosure { margin-block-start: auto; }
 }
