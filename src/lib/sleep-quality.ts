@@ -1,6 +1,7 @@
 import { hourLA, shiftDay, todayLA } from "./dates.ts";
 import { eventsInRange } from "./health-events.ts";
 import { recordsOf, type Profile, type Row } from "./model.ts";
+import { calculateSleepScore } from "./sleep-score.ts";
 import { primarySleepSession, sleepClock, sleepDuration, sleepTrend, type Night } from "./sleep.ts";
 
 export const SLEEP_STAGES = ["core", "deep", "rem"] as const;
@@ -39,6 +40,12 @@ export function sleepStages(night: Night) {
     ])) as Record<Stage, number | null> };
 }
 
+// Unknown or incompatible stage minutes must stay outside the personal comparison.
+function usableShares(phase: ReturnType<typeof sleepStages>) {
+  return phase.asleep && phase.unclassified !== null && phase.unclassified <= Math.max(2, phase.asleep * .05)
+    && SLEEP_STAGES.every((stage) => phase.share[stage] !== null) ? phase.share : null;
+}
+
 function middle(values: number[]) {
   const sorted = [...values].sort((a, b) => a - b);
   const index = Math.floor(sorted.length / 2);
@@ -68,7 +75,7 @@ function comparison(baseline: Night[], recent: Night[], read: (night: Night) => 
 
 }
 
-export type SleepFinding = "short-night" | "short-week" | "rem-lower" | "rem-higher" | "deep-lower" | "deep-higher" | "core-lower" | "core-higher" | "continuity" | "bedtime" | "wake-time" | "vitals" | "steady" | "limited";
+export type SleepFinding = "short-night" | "short-week" | "rem-lower" | "rem-higher" | "deep-lower" | "deep-higher" | "core-lower" | "core-higher" | "continuity" | "night-continuity" | "bedtime" | "wake-time" | "vitals" | "steady" | "limited";
 
 export function sleepQuality(nights: Night[], profile: Profile, rows: Row[], day: string) {
   const week = sleepTrend(nights, day, 7, rows);
@@ -88,11 +95,8 @@ export function sleepQuality(nights: Night[], profile: Profile, rows: Row[], day
       return phase.incompatible ? null : phase.minutes[stage];
     }, minutesFloor, .15, 0);
     // Compare shares only on nights with a usable stage breakdown to reduce device coverage bias.
-    const share = comparison(baseline, recent, (n) => {
-      const phase = sleepStages(n);
-      return phase.unclassified !== null && phase.asleep && phase.unclassified <= Math.max(2, phase.asleep * .05) &&
-        SLEEP_STAGES.every((key) => phase.share[key] !== null) ? phase.share[stage] : null;
-    }, shareFloor, .12, 0);
+    const share = comparison(baseline, recent, (n) =>
+      usableShares(sleepStages(n))?.[stage] ?? null, shareFloor, .12, 0);
     const interpretation: "composition" | "duration" | "minutes_only" | null = share.changed ? "composition" : minutes.changed &&
       minutes.direction === total.direction && share.baseline !== null && share.recent_nights >= 4 ? "duration" :
       minutes.changed ? "minutes_only" : null;
@@ -117,11 +121,22 @@ export function sleepQuality(nights: Night[], profile: Profile, rows: Row[], day
     ((typeof payload.minutes === "number" && payload.minutes >= 30) || payload.intensity === "vigorous"));
   const events = [...new Set(eventsInRange(rows, contextStart, day).map(({ payload }) => payload.category))];
   const recoveryConcern = (heart.changed && hrv.changed) || (awake.changed && (efficiency.changed || asleepShare.changed));
+  const earlierTiming = month.slots.slice(0, -1).flatMap(({ night: earlier, sleep }) =>
+    earlier && !sleep.ambiguous && !sleep.usesExplicitMain && Date.parse(earlier.end_at) > Date.parse(earlier.start_at) ? [earlier] : []);
+  const primaryMeasures = phases && !dailySleep?.usesExplicitMain && !dailySleep?.ambiguous && !phases.includesAdditionalSleep ? phases : null;
+  const awakeWithinSleep = night && primaryMeasures && primaryMeasures.awake !== null &&
+    night.asleep_minutes + primaryMeasures.awake <= (Date.parse(night.end_at) - Date.parse(night.start_at)) / 60_000 + 2
+      ? primaryMeasures.awake : null;
+  const score = calculateSleepScore({ night, daily: dailySleep, goal, previous: earlierTiming,
+    efficiency: primaryMeasures?.sleep_efficiency ?? null, awake: awakeWithinSleep,
+    stageShares: primaryMeasures && usableShares(primaryMeasures), stages: { core, deep, rem } });
+  const continuityPoints = score.components.find(({ dimension }) => dimension === "continuity")?.points;
   const findings: SleepFinding[] = [];
   if (dailySleep?.mainMinutes != null && dailySleep.mainMinutes <= goal - 45) findings.push("short-night");
   else if (week.count >= 4 && week.average !== null && week.average <= goal - 30) findings.push("short-week");
   if (heart.changed && hrv.changed) findings.push("vitals");
   if (awake.changed || efficiency.changed || asleepShare.changed) findings.push("continuity");
+  else if (continuityPoints != null && continuityPoints <= 19) findings.push("night-continuity");
   for (const { key } of timing) findings.push(key === "bedtime" ? "bedtime" : "wake-time");
   const measures = { total, core, deep, rem, awake, efficiency, asleepShare, heart, hrv };
   const changes = SLEEP_STAGES.filter((stage) => measures[stage].interpretation === "composition").sort((a, b) =>
@@ -133,7 +148,7 @@ export function sleepQuality(nights: Night[], profile: Profile, rows: Row[], day
       { days: 30, nights: month.count, average_minutes: month.average, bedtime: month.bedtime, wake: month.wake },
       { days: 3, nights: short.count, average_minutes: short.average, bedtime: short.bedtime, wake: short.wake }],
     baseline_nights: baseline.length, measures, daily_sleep: dailySleep,
-    context: { loaded_sessions_7_days: sessions.length, events }, findings, recoveryConcern };
+    context: { loaded_sessions_7_days: sessions.length, events }, findings, recoveryConcern, score };
 }
 
 export const sleepFindingCopy: Record<SleepFinding, readonly [string, string]> = {
@@ -146,6 +161,7 @@ export const sleepFindingCopy: Record<SleepFinding, readonly [string, string]> =
   "core-lower": ["近一周核心睡眠占比持续低于个人基线。", "Estimated core sleep share has been below your baseline on several nights."],
   "core-higher": ["近一周核心睡眠占比持续高于个人基线。", "Estimated core sleep share has been above your baseline on several nights."],
   continuity: ["近期清醒时间增加或区间睡眠占比下降，睡眠可能更容易中断。", "More awake time or a lower asleep share suggests less continuous sleep."],
+  "night-continuity": ["这晚的睡眠连续性较低。", "Continuity was lower on this recorded night."],
   bedtime: ["近期入睡时间波动增大。", "Bedtime varied more than usual."],
   "wake-time": ["近期起床时间波动增大。", "Wake time varied more than usual."],
   vitals: ["近期多晚静息心率高于个人基线，HRV 同时偏低。", "Resting heart rate was higher and HRV lower than your baseline on several nights."],
@@ -204,6 +220,10 @@ export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, training
   const measure = quality.measures;
   const minutes = (n: number, en: boolean) => sleepDuration(Math.round(n), en);
   const schedule = sleepSchedule(quality, trainingToday, now);
+  const short = quality.findings.some((code) => code === "short-night" || code === "short-week");
+  const deepLower = quality.score.sustained_lower_stages.includes("deep");
+  const deepFinding = ["近一周多晚的深睡估算时长和占比也低于个人基线。",
+    "Estimated deep sleep minutes and share were also below your baseline on several nights."];
   return quality.findings.map((code) => {
     const [defaultZh, defaultEn] = sleepFindingCopy[code];
     let zh = defaultZh;
@@ -234,6 +254,10 @@ export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, training
         zh = `${daily ? quality.phases?.includesAdditionalSleep ? "当天合计睡眠" : current ? "昨晚" : "这晚" : "近一周平均"}比个人睡眠目标少约 ${zhDiff}。`;
         en = `${daily ? quality.phases?.includesAdditionalSleep ? "Total recorded sleep was" : current ? "Last night was" : "This night was" : "The 7-day average was"} about ${enDiff} below your sleep goal.`;
       }
+      if (deepLower && !quality.findings.includes("continuity") && !quality.findings.includes("night-continuity")) {
+        zh += deepFinding[0];
+        en += " " + deepFinding[1];
+      }
       useSchedule();
       if (nap && !quality.daily_sleep?.extraMinutes) {
         actionZh += " 如果白天明显困倦，可以在下午 3 点前小睡 15–20 分钟。";
@@ -243,8 +267,18 @@ export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, training
         actionZh += ` 今天另有 ${minutes(quality.daily_sleep.extraMinutes, false)} 的补觉记录。`;
         actionEn += ` An additional ${minutes(quality.daily_sleep.extraMinutes, true)} of sleep was logged today.`;
       }
-    } else if (code === "continuity") {
-      if (measure.awake.changed && measure.awake.recent !== null && measure.awake.baseline !== null) {
+    } else if (code === "continuity" || code === "night-continuity") {
+      if (code === "night-continuity") {
+        const awake = quality.phases?.awake;
+        const efficiency = quality.phases?.sleep_efficiency;
+        if (awake != null && awake >= 35 && quality.score.continuity_source !== "efficiency") {
+          zh = `这晚记录到约 ${minutes(awake, false)} 清醒时间。`;
+          en = `About ${minutes(awake, true)} of awake time was recorded that night.`;
+        } else if (efficiency != null) {
+          zh = `这晚按实际卧床时间计算的睡眠效率约 ${Math.round(efficiency)}%。`;
+          en = `About ${Math.round(efficiency)}% of measured time in bed was spent asleep that night.`;
+        }
+      } else if (measure.awake.changed && measure.awake.recent !== null && measure.awake.baseline !== null) {
         const delta = measure.awake.recent - measure.awake.baseline;
         zh = `近一周多晚的已记录清醒时间比平时多，中位数增加约 ${minutes(delta, false)}。`;
         en = `Recorded awake time increased on several nights, with a median rise of about ${minutes(delta, true)}.`;
@@ -255,8 +289,15 @@ export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, training
         zh = "近期多晚在入睡到起床的区间里，估算睡眠占比低于个人基线。";
         en = "The estimated share of time asleep between sleep onset and waking was below your baseline on several nights.";
       }
-      actionZh = "可以回看晚间咖啡因、饮酒或压力是否有变化。";
-      actionEn = "Check whether evening caffeine, alcohol or stress changed.";
+      if (deepLower) {
+        zh += deepFinding[0];
+        en += " " + deepFinding[1];
+      }
+      if (current && !short && schedule) useSchedule();
+      else {
+        actionZh = "可以回看晚间咖啡因、饮酒或压力是否有变化。";
+        actionEn = "Check whether evening caffeine, alcohol or stress changed.";
+      }
     } else if (code === "bedtime" || code === "wake-time") {
       const bedtime = code === "bedtime";
       const spread = quality.windows[0][bedtime ? "bedtime" : "wake"]?.spread;
@@ -264,9 +305,6 @@ export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, training
         zh = `近一周的${bedtime ? "入睡" : "起床"}时间相差最多约 ${minutes(spread, false)}。`;
         en = `${bedtime ? "Bedtimes" : "Wake times"} this week spanned about ${minutes(spread, true)}.`;
       }
-      actionZh = bedtime ? "未来几晚可以在相近时间开始睡前准备。" : "未来几天尽量在相近时间起床。";
-      actionEn = bedtime ? "Start winding down around the same time over the next few evenings." : "Aim to wake around the same time over the next few days.";
-      if (bedtime && current) useSchedule();
     } else if (code === "vitals") {
       actionZh = current && trainingToday ? "今天的训练已完成，接下来留出恢复时间。" :
         "如果下次训练前仍明显疲劳，可降低强度，工作组留几次余力。";

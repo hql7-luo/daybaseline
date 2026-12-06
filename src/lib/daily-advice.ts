@@ -92,13 +92,27 @@ export function nutritionAdvice(rows: Row[], days: CalendarDayStats[], day: stri
   const allMain = mainMeals.every((item) => recorded.has(item));
   const likelyFinal = allMain || (hour >= 17 && recorded.has("dinner"));
   const early = hour < 12 && recorded.size === 1 && !loaded && hunger !== "hungry";
-  const needs = MACROS.filter((macro) => gap[macro] >= (macro === "carbs" && loaded ? 22 : thresholds[macro]) &&
-    (macro !== "carbs" || loaded || likelyFinal || lowDays.carbs >= 3 || gap.carbs >= 45));
-  const state = { ...evidence, meal, remaining_kcal: remaining, macro_gaps: { protein: gap.protein, carbs: gap.carbs, fat: gap.fat } };
-  if (likelyFinal && !needs.length) {
-    const line: AdviceLine = { code: "nutrition-covered", score: 12, finding_zh: "今日营养已基本达标。",
+  const deficit = current.projectedBalance;
+  const goalHigh = current.deficitGoal?.max;
+  const largeDeficit = deficit != null && goalHigh != null && deficit > goalHigh + 150;
+  const sustainedCardio = workouts.some(({ kind, minutes, intensity }) =>
+    ["basketball", "running", "cycling", "incline", "treadmill", "other"].includes(kind)
+    && (minutes ?? 0) >= (intensity === "vigorous" ? 60 : 75));
+  const proteinNearGoal = intake.protein >= target.protein * .95;
+  const carbGap = gap.carbs >= Math.max(35, target.carbs * .25);
+  const fatGap = gap.fat >= Math.max(15, target.fat * .25);
+  const regularMeal = meal !== null && meal !== "snack";
+  const needs: Macro[] = [];
+  if (!proteinNearGoal && (likelyFinal || gap.protein >= thresholds.protein)) needs.push("protein");
+  if (carbGap && (regularMeal || sustainedCardio || hunger === "hungry" || (loaded && largeDeficit))) needs.push("carbs");
+  if (fatGap && (regularMeal || hunger === "hungry" || largeDeficit)) needs.push("fat");
+  const state = { ...evidence, meal, remaining_kcal: remaining, projected_deficit_kcal: deficit ?? null,
+    protein_near_goal: proteinNearGoal, sustained_cardio: sustainedCardio,
+    macro_gaps: { protein: gap.protein, carbs: gap.carbs, fat: gap.fat } };
+  if (likelyFinal && proteinNearGoal && !needs.length && !largeDeficit) {
+    const line: AdviceLine = { code: "nutrition-covered", score: 12, finding_zh: "今日营养基本达标。",
       finding_en: "Today’s logged nutrition is close to your targets.",
-      action_zh: hunger === "hungry" ? "如果还饿，可以正常加餐，按饥饿程度选份量。" : "无需额外安排加餐。如果之后饿了，可以正常加餐。",
+      action_zh: hunger === "hungry" ? "如果还饿，可以正常加餐，按饥饿程度选份量。" : "无需特意安排加餐。如果之后饿了，可以正常加餐。",
       action_en: hunger === "hungry" ? "A normal snack is reasonable if you’re still hungry." : "An extra snack is optional if you feel hungry later." };
     return { evidence: state, state: "covered" as const, line, choice: null };
   }
@@ -167,7 +181,7 @@ const otherAdvice: Partial<Record<HealthSummary["priority"], AdviceLine>> = {
 };
 
 const sleepScore: Partial<Record<ReturnType<typeof sleepQuality>["findings"][number], number>> =
-  { "short-night": 92, "short-week": 90, vitals: 89, continuity: 84, bedtime: 65, "wake-time": 62 };
+  { "short-night": 92, "short-week": 90, vitals: 80, continuity: 87, "night-continuity": 84 };
 
 // Homepage and Connector share this ranking. Historical views keep dated evidence without guessing a past next meal.
 export function dailyHealthAdvice({ rows, profile, nights, day, today, now, steps, summary, quality, hunger, nutritionAvailable = true }: {
@@ -192,9 +206,7 @@ export function dailyHealthAdvice({ rows, profile, nights, day, today, now, step
   const other = otherAdvice[priority];
   if (other) important.push(other);
   if (nutrition?.line) important.push(nutrition.line);
-  // Select only one sleep-schedule action even if both the bedtime and duration bands triggered it.
-  const hasShort = sleepLines.some(({ code }) => code === "short-night" || code === "short-week");
-  const priorities = important.filter(({ code }) => code !== "bedtime" || !hasShort).sort((a, b) => b.score - a.score).slice(0, 3);
+  const priorities = important.sort((a, b) => b.score - a.score).slice(0, 3);
   return { date: day, priorities, nutrition, sleep_evidence: sleepLines.filter((item) => !item.actionable),
     sleep_guidance: sleepLines };
 }
