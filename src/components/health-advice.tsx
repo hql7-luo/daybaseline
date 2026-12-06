@@ -247,7 +247,7 @@ export function HealthAdvice({ overview = false, assessment, view, rows, profile
     demoSleep={view.status === "demo"} sleepCurrent={sleepCurrent} onSave={saveTrainingCycle}/> : null;
   const evidenceLabel = en ? "Review the evidence" : "查看建议依据";
   const evidenceToggle = <button type="button" className="health-evidence-toggle" aria-expanded={evidenceOpen}
-    aria-controls={evidenceId} onClick={() => setEvidenceOpen(!evidenceOpen)}>
+    aria-controls={evidenceId} onClick={() => setEvidenceOpen((open) => !open)}>
     <Icon name="down" size={16}/>{evidenceLabel}
   </button>;
   const evidence = <>
@@ -288,15 +288,14 @@ export function HealthAdvice({ overview = false, assessment, view, rows, profile
 
   return <section className={`card padded health-advice${overview ? " home-health-advice" : ""}`}>
     <CardHead title={en ? "Health advice" : "健康建议"} icon="sparkle"/>
-    {overview ? <div className="health-advice-main">
-      {trainingCard && <div className="health-advice-training">
+    {overview ? <>
+      {(trainingCard || advice.priorities.length > 0 || sampleNote) && <div className="health-advice-main">
         {trainingCard}
-        {evidenceToggle}
+        <HealthActionList items={advice.priorities} en={en}/>
+        {sampleNote}
       </div>}
-      <HealthActionList items={advice.priorities} en={en}/>
-      {!trainingCard && evidenceToggle}
-      {sampleNote}
-    </div> : <>
+      {evidenceToggle}
+    </> : <>
       <div className="health-priority" aria-live="polite">
         {advice.priorities.map((item) => <p key={item.code} data-advice={item.code}>
           {en ? item.finding_en : item.finding_zh} {item.action_en && <AdviceAction text={en ? item.action_en : item.action_zh}
