@@ -120,6 +120,8 @@ function replayCycle(workouts: LogRow<"workout">[], day: string, settings: Train
   const actions = (settings.actions ?? []).filter((action) => action.day <= day);
   const events = [...exercises, ...actions].sort((a, b) => a.day.localeCompare(b.day) || a.time - b.time);
   let countedDay = "";
+  let extraCompletedOnDay = false;
+  let mainCompletedOnDay = false;
   for (const event of events) {
     if (event.day !== countedDay) {
       countedToday.clear();
@@ -146,6 +148,11 @@ function replayCycle(workouts: LogRow<"workout">[], day: string, settings: Train
       (dueExtra && main.every((slot) => extraMuscles.includes(slot) && progress.has(slot))));
     if (!freshMain.length && !dedicatedExtra) continue;
     if (!pending || (freshMain.length && !dedicatedExtra && coreSlots.every((slot) => progress.has(slot)))) progress.clear();
+    // Keep the selected day's actual extra work even if a later event changes the round.
+    if (event.day === day) {
+      if (dedicatedExtra) extraCompletedOnDay = true;
+      else mainCompletedOnDay = true;
+    }
     const completed = dedicatedExtra ? ["extra" as const] : freshMain;
     for (const slot of completed) {
       progress.set(slot, { status: "done", day: event.day });
@@ -157,6 +164,7 @@ function replayCycle(workouts: LogRow<"workout">[], day: string, settings: Train
     order, extraMuscles, extraLabel: settings.extraLabel,
     slots: order.map((slot) => ({ slot, progress: progress.get(slot) })),
     next: pendingSlot() ?? order[0], roundComplete: pendingSlot() === undefined,
+    extraOnlyOnDay: extraCompletedOnDay && !mainCompletedOnDay,
   };
 }
 
@@ -271,6 +279,12 @@ type AdviceKind = "completed" | "rest" | "light" | "conditional" | "strength";
 const isCardio = (workout: Workout) => workout.kind !== "strength" && workout.kind !== "basketball";
 const demandingCardio = (workout: Workout) => isCardio(workout) && hasRecoveryLoad(workout);
 
+// Display known groups once, in the same order as the training log.
+function recordedMuscles(workouts: Workout[]) {
+  const recorded = new Set(workouts.flatMap(workoutMuscles));
+  return MUSCLES.filter((muscle) => recorded.has(muscle));
+}
+
 // Read the current log without adding, rescheduling, or changing a workout.
 export function recommendTraining({ rows, profile, nights, day: selected, today, demoSleep = false, sleepCurrent = true, steps }: {
   rows: Row[]; profile: Profile; nights: Night[]; day: string; today: string; demoSleep?: boolean; sleepCurrent?: boolean; steps?: StepIndex;
@@ -310,6 +324,7 @@ export function recommendTraining({ rows, profile, nights, day: selected, today,
       week: days.filter((date) => daysSince(date) < 7).length, month: days.filter((date) => daysSince(date) < 30).length }];
   })) as Record<Muscle, { last: string | null; week: number; month: number }>;
   const sessions = trainingSessions(workouts.map(({ payload }) => payload));
+  const todaysAccessory = sessions.accessory.filter((workout) => workout.day === day);
   const trainingDays = [...sessions.mainDays];
   const consecutive = precedingMainStreak(sessions.mainDays, day);
   const loadedStreak = consecutive >= 3 && [1, 2, 3].filter((offset) => loadedMainDates.has(shiftDay(day, -offset))).length >= 2;
@@ -373,7 +388,9 @@ export function recommendTraining({ rows, profile, nights, day: selected, today,
     && (checkIn.minutes ?? 0) >= 25 && !rest && !light && daysSince(basketball) > 1 && daysSince(lastHardCardio) > 1
     && !todaysStrength.some((workout) => workoutMuscles(workout).includes("legs"));
   return { day, cycle, target, advice, reasons, light, checkIn, alternate, optionalCardio, example: source.example || exampleSleep,
-    completed: { strength: todaysStrength.length > 0, muscles: [...new Set(todaysStrength.flatMap(workoutMuscles))],
+    extraCompleted: cycle.extraOnlyOnDay,
+    accessoryMuscles: todaysAccessory.length ? recordedMuscles(todaysAccessory) : null,
+    completed: { strength: todaysStrength.length > 0, muscles: recordedMuscles(todaysStrength),
       basketball: basketball === day, cardio: cardio === day },
     evidence: { week, month, consecutive, sessions: { logged: sessions.logged, main: sessions.main.length,
       recovery: sessions.recovery.length }, loadedStreak, muscleDates, basketball, cardio, workload, sleep, nutrition } };
