@@ -7,12 +7,12 @@
 .health-positive { display: flex; align-items: baseline; gap: 6px; color: var(--good); font-size: .88rem; }
 .health-positive svg { align-self: start; margin-top: 3px; }
 .health-disclosure { min-width: 0; }
-.health-disclosure > summary {
+.health-disclosure > summary, .health-evidence-toggle {
   display: flex; align-items: center; gap: 7px;
   color: var(--accent-text); font-size: .875rem; font-weight: 610; cursor: pointer; list-style: none;
 }
 .health-disclosure > summary::-webkit-details-marker { display: none; }
-.health-disclosure[open] > summary svg { transform: rotate(180deg); }
+.health-disclosure[open] > summary svg, .health-evidence-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 .health-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 12px; margin: 6px 0 11px; }
 .health-period { display: flex; max-width: 100%; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 9px; background: var(--inset); }
 .health-period button { min-height: 34px; padding: 3px 8px; color: var(--muted); font-size: .85rem; border-radius: 6px; }
@@ -36,7 +36,12 @@
 /* Keep the training status and advice list in separate desktop columns. */
 .card.home-health-advice { gap: 10px; padding-bottom: 12px; border-radius: 10px; box-shadow: 0 2px 5px #0000000d; }
 .health-advice-main { display: grid; align-items: start; gap: 12px 18px; min-width: 0; }
-.health-advice-main > .cycle-recommendation { border: 0; padding: 0; }
+.health-advice-training { display: grid; gap: 4px; min-width: 0; }
+.health-advice-training > .cycle-recommendation { border: 0; padding: 0; }
+.health-evidence-toggle { justify-self: start; min-height: 40px; padding-inline: 1px; text-align: start; }
+@media (max-width: 689px) {
+  .health-evidence-toggle { min-height: 44px; }
+}
 .health-action-list { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .health-action-list > li {
   min-width: 0; padding-block: 9px;
@@ -47,14 +52,14 @@
 .health-action-label { display: block; margin-bottom: 3px; color: var(--muted); font-size: .75rem; font-weight: 600; }
 .health-action-finding { color: var(--ink); font-size: .89rem; font-weight: 620; }
 .health-action-next { margin-top: 3px; color: var(--soft); font-size: .86rem; line-height: 1.52; overflow-wrap: anywhere; }
-.home-health-advice > .health-disclosure { border-top: 1px solid var(--border); padding-top: 2px; }
+.health-overview-evidence { border-top: 1px solid var(--border); padding-top: 2px; }
 @media (min-width: 690px) {
   .overview-health { align-items: stretch; }
-  .overview-health:has(> .home-health-advice > .health-disclosure[open]) { align-items: start; }
+  .overview-health:has(> .home-health-advice > .health-overview-evidence:not([hidden])) { align-items: start; }
   .overview-health > .home-health-advice { display: flex; flex-direction: column; }
 }
 @media (min-width: 1120px) {
-  .health-advice-main:has(> .cycle-recommendation + .health-action-list) {
+  .health-advice-main:has(> .health-advice-training + .health-action-list) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
   }
   .health-action-list > li {
