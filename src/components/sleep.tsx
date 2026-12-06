@@ -12,6 +12,7 @@ import { HealthAdvice } from "./health-advice";
 import { SleepAnalytics } from "./sleep-analytics";
 import { AdditionalSleep, SleepSegmentEditor } from "./sleep-segments";
 import { SleepTrendPlot } from "./sleep-trend-plot";
+import { SleepScoreBasis, SleepScoreSummary } from "./sleep-score";
 import type { SaveTrainingCycle } from "./training-cycle";
 import { SLEEP_STAGES, sleepGuidance, sleepQuality, sleepStages } from "../lib/sleep-quality";
 import { useLanguage } from "./language";
@@ -108,6 +109,7 @@ function SleepFindings({ quality, trainingToday }: { quality: ReturnType<typeof 
       <li key={finding.code}>{en ? finding.en : finding.zh}</li>)}</ul>
     <details className="energy-breakdown sleep-quality-details">
       <summary>{en ? "Quality analysis & personal baseline" : "睡眠质量与个人基线"}</summary>
+      <SleepScoreBasis score={quality.score} en={en}/>
       <dl className="sleep-metrics">{quality.windows.map((period) => <div key={period.days}>
         <dt>{en ? `Last ${period.days} days` : `近 ${period.days} 天`} · {period.nights}/{period.days}</dt>
         <dd>{minutes(period.average_minutes)}</dd>
@@ -148,6 +150,7 @@ export function SleepOverview({ view, day, today, rows, profile, steps, saveTrai
   const { language } = useLanguage();
   const en = language === "en";
   const night = view.nights.find((item) => item.day === day);
+  const assessment = view.status === "ready" || view.status === "demo" ? sleepQuality(view.nights, profile, rows, day) : null;
   const recent = sleepTrend(view.nights, shiftDay(day, -1), 7);
   const segments = recordsOf(rows, "sleep_segments").find(({ id }) => id === day)?.payload.segments ?? [];
   return <div className="sleep-grid overview-health">
@@ -157,6 +160,7 @@ export function SleepOverview({ view, day, today, rows, profile, steps, saveTrai
       </CardHead>
       {night ? <><SleepDetails night={night} stages={false}/><SleepStageScale night={night}/></> : <SleepEmpty status={view.status}/>}
       <AdditionalSleep data={sleepDay(night, segments)}/>
+      {assessment && (night || segments.length > 0) && <SleepScoreSummary score={assessment.score} en={en}/>}
       {((night && recent.count > 1 && recent.average !== null) || view.status === "demo") && <div className="sleep-overview-foot">
         {night && recent.count > 1 && recent.average !== null && <dl>
           <dt>{en ? "Prior 7-night average" : "前 7 晚平均"} <span>· {recent.count}/7</span></dt>
@@ -165,7 +169,7 @@ export function SleepOverview({ view, day, today, rows, profile, steps, saveTrai
         {view.status === "demo" && <p className="sleep-caption">{en ? "Sample data" : "模拟数据"}</p>}
       </div>}
     </section>
-    <HealthAdvice steps={steps} view={view} rows={rows} profile={profile} day={day} today={today} now={now} training saveTrainingCycle={saveTrainingCycle}/>
+    <HealthAdvice assessment={assessment} steps={steps} view={view} rows={rows} profile={profile} day={day} today={today} now={now} training saveTrainingCycle={saveTrainingCycle}/>
   </div>;
 }
 

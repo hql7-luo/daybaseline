@@ -10,6 +10,7 @@ import { number, whole } from "../lib/nutrition";
 import { dailyHealthAdvice } from "../lib/daily-advice";
 import { sleepQuality } from "../lib/sleep-quality";
 import { sleepDuration } from "../lib/sleep";
+import { SleepScoreBasis } from "./sleep-score";
 import type { Profile, Row } from "../lib/model";
 import type { SleepView } from "../lib/use-sleep";
 import { balanceAmount } from "./energy-balance";
@@ -201,8 +202,8 @@ function SleepEvidence({ summary, status, en }: { summary: HealthSummary; status
   </section>;
 }
 
-export function HealthAdvice({ view, rows, profile, day, today, showMuse = true, steps, training = false, saveTrainingCycle, now }: {
-  view: SleepView; rows: Row[]; profile: Profile; day: string; today: string; steps: StepIndex; showMuse?: boolean;
+export function HealthAdvice({ assessment, view, rows, profile, day, today, showMuse = true, steps, training = false, saveTrainingCycle, now }: {
+  assessment?: ReturnType<typeof sleepQuality> | null; view: SleepView; rows: Row[]; profile: Profile; day: string; today: string; steps: StepIndex; showMuse?: boolean;
   training?: boolean; saveTrainingCycle?: SaveTrainingCycle; now?: Date;
 }) {
   const { language } = useLanguage();
@@ -214,8 +215,8 @@ export function HealthAdvice({ view, rows, profile, day, today, showMuse = true,
   const summary = (selection?.day === day ? summaries.find(({ window }) => window === selection.window) : undefined) ?? focus;
   const window = summary.window;
   const sleepCurrent = view.status === "ready" || view.status === "demo";
-  const quality = useMemo(() => sleepCurrent ? sleepQuality(view.nights, profile, rows, day) : null,
-    [sleepCurrent, view.nights, profile, rows, day]);
+  const quality = useMemo(() => assessment !== undefined ? assessment : sleepCurrent ? sleepQuality(view.nights, profile, rows, day) : null,
+    [assessment, sleepCurrent, view.nights, profile, rows, day]);
   const advice = useMemo(() => dailyHealthAdvice({ rows, profile, day, today, steps, quality,
     nights: sleepCurrent ? view.nights : null, now: now ?? new Date(), summary: focus }),
   [rows, profile, day, today, steps, quality, sleepCurrent, view.nights, now, focus]);
@@ -256,7 +257,9 @@ export function HealthAdvice({ view, rows, profile, day, today, showMuse = true,
           <h3>{en ? "Sleep trend basis" : "睡眠趋势依据"}</h3>
           <p>{en ? `Last 7 days ${quality.windows[0].nights}/7 nights · personal baseline ${quality.baseline_nights}/23 nights` :
             `近 7 天记录 ${quality.windows[0].nights}/7 晚 · 个人基线 ${quality.baseline_nights}/23 晚`}</p>
-          {advice.sleep_evidence.filter(({ code }) => code.endsWith("-lower") || code.endsWith("-higher")).map((item) =>
+          <SleepScoreBasis score={quality.score} en={en}/>
+          {advice.sleep_evidence.filter(({ code }) => code.endsWith("-lower") || code.endsWith("-higher")
+            || code === "bedtime" || code === "wake-time").map((item) =>
             <p key={item.code}>{en ? item.finding_en : item.finding_zh}</p>)}
           <a className="text-link" href="#sleep">{en ? "Stage minutes, shares and comparisons" : "各阶段时长、占比与个人对照"}</a>
         </section>}
