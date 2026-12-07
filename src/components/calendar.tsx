@@ -6,7 +6,8 @@ import { calorieBalance, calendarDays, calendarPeriod, calendarStats, CALENDAR_V
 import { eventLabels, eventsInRange } from "../lib/health-events";
 import { DayEvents, type SaveHealthEvent } from "./health-events";
 import { flexibleMarker, flexibleMarkerReason, flexibleMeals } from "../lib/flexible-meals";
-import { calendarWorkoutSummary } from "../lib/calendar-training";
+import { calendarWorkoutSummary, type TrainingTag } from "../lib/calendar-training";
+import { classifiedWorkouts, type ClassifiedWorkout } from "../lib/training-cycle";
 import { dayIndex, dateTitle, monthTitle, shiftDay, weekStart } from "../lib/dates";
 import type { Language, Translate } from "../lib/locale";
 import { MEAL_LABELS, recordsOf, type FlexibleMealSource, type HealthEvent, type LogRow, type Profile, type Row } from "../lib/model";
@@ -56,7 +57,7 @@ const healthCopy = {
 };
 
 type CalendarProps = { rows: Row[]; profile: Profile; today: string; addFood: (day: string) => void };
-export type CalendarCell = { day: string; label: string; value?: string; caption?: string; compactCaption?: string; foodSummary?: string; partial?: boolean; flexible?: FlexibleMealSource; flexibleTitle?: string; event?: HealthEvent["category"]; tone?: "deficit" | "surplus" | "recorded" | "training" | "sleep" | "weight" | "steps" | "missing" };
+export type CalendarCell = { day: string; label: string; value?: string; caption?: string; trainingTags?: TrainingTag[]; foodSummary?: string; partial?: boolean; flexible?: FlexibleMealSource; flexibleTitle?: string; event?: HealthEvent["category"]; tone?: "deficit" | "surplus" | "recorded" | "training" | "sleep" | "weight" | "steps" | "missing" };
 
 // Period totals label the dates used for each estimate.
 function EnergyFigures({ intake, target, expenditure, shortfall }: {
@@ -124,7 +125,7 @@ export function CalendarGrid({ days, selected, today, monthLabel, select, food =
     <div className={food ? "calendar-grid food-calendar" : "calendar-grid"}>
       {weekdays[language].map((weekday) => <span className="calendar-weekday" key={weekday}>{weekday}</span>)}
       {Array.from({ length: offset }, (_, index) => <span aria-hidden="true" key={`blank-${index}`}/>)}
-      {days.map(({ day, label, value, caption, compactCaption, partial, tone, event, flexible, flexibleTitle, foodSummary }) => {
+      {days.map(({ day, label, value, caption, trainingTags, partial, tone, event, flexible, flexibleTitle, foodSummary }) => {
         const future = day > today;
         return <button type="button" key={day} aria-pressed={day === selected} disabled={future}
           aria-current={day === today ? "date" : undefined}
@@ -133,10 +134,8 @@ export function CalendarGrid({ days, selected, today, monthLabel, select, food =
           {flexible && <span className="calendar-flexible-day" aria-hidden="true">{language === "en" ? "Flexible Day" : "放纵日"}</span>}
           {value && <small>{value}</small>}
           {foodSummary && <span className="food-calendar-summary">{foodSummary}</span>}
-          {caption && (compactCaption ? <>
-            <span className="calendar-training-full">{caption}</span>
-            <span className="calendar-training-short">{compactCaption}</span>
-          </> : <span>{caption}</span>)}
+          {caption && <span>{caption}</span>}
+          {trainingTags?.map(({ type, label }) => <span key={`${type}:${label}`} className="training-tag" data-training-type={type}>{label}</span>)}
         </button>;
       })}
     </div>
@@ -249,15 +248,16 @@ export function CalendarPage({ rows, profile, today, now, auth, examples, stepHi
   const nights = new Map(sleep.nights.map((night) => [night.day, night]));
   const weights = useMemo(() => new Map(datedWeighIns(rows).map(({ day, kg }) => [day, kg])), [rows]);
   const workouts = useMemo(() => {
-    const grouped = new Map<string, ReturnType<typeof recordsOf<"workout">>>();
-    for (const row of recordsOf(rows, "workout")) {
-      const { day } = row.payload;
+    const grouped = new Map<string, ClassifiedWorkout[]>();
+    if (metric !== "training") return grouped;
+    for (const entry of classifiedWorkouts(rows, today, profile.trainingCycle)) {
+      const { day } = entry.row.payload;
       const group = grouped.get(day) ?? [];
-      group.push(row);
+      group.push(entry);
       grouped.set(day, group);
     }
     return grouped;
-  }, [rows]);
+  }, [metric, rows, today, profile.trainingCycle]);
 
   function healthCell(stats: CalendarDayStats): CalendarCell {
     if (metric === "calories") return balanceCell(stats, today, language, t);
@@ -287,10 +287,10 @@ export function CalendarPage({ rows, profile, today, now, auth, examples, stepHi
     }
     const sessions = workouts.get(day);
     if (!sessions?.length) return missing;
-    const workout = calendarWorkoutSummary(sessions.map(({ payload }) => payload), language);
+    const workout = calendarWorkoutSummary(sessions, language);
     const value = workout.minutes === null ? undefined : formatWorkoutDuration(workout.minutes, language, true);
     return { day, label: [value, workout.full, workout.incomplete ? (language === "en" ? "Some durations missing" : "部分时长未记") : null].filter(Boolean).join(" · "),
-      value: value && workout.incomplete ? value + "*" : value, caption: workout.full, compactCaption: workout.compact, tone: metric };
+      value: value && workout.incomplete ? value + "*" : value, trainingTags: workout.tags, tone: metric };
   }
 
   const showLive = (metric === "calories" && start <= today && today <= end) || (selected === today && detailOpen);

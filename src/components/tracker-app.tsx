@@ -541,7 +541,7 @@ function Tracker() {
           <TrainingCyclePanel rows={store.rows} today={today} settings={profile.trainingCycle} onSave={saveTrainingCycle}/>
           <TrainingPlanPanel rows={store.rows} profile={profile} today={today} sleep={sleep} steps={steps} hasDraft={hasWorkoutDraft}
             open={(plan) => setDialog({ kind: "training", day: today, plan: readLocalDraft(newWorkoutDraftKey) ? undefined : plan })}/>
-          <TrainingPage today={today} day={viewedDay} selectDay={selectDay} rows={workouts} presets={workoutPresets} edit={editWorkout}
+          <TrainingPage today={today} day={viewedDay} selectDay={selectDay} rows={workouts} presets={workoutPresets} edit={editWorkout} trainingCycleSettings={DEMO_EDITION ? undefined : profile.trainingCycle}
             add={addWorkout} remove={remove} deletePreset={remove} favorites={strengthFavorites} removeFavorite={remove} focus={trainingFocus}
             historyLinks={historyLinks} saveHistoryLink={saveStrengthHistoryLink} draftBadge={draftBadge}/>
           <StepsPanel today={today} history={stepHistory}/>

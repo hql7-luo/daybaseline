@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { dateRangeLabel, dateTitle, shiftDay, weekStart } from "../lib/dates";
+import { trainingGroupLabel, TRAINING_TYPES, TRAINING_TYPE_LABELS } from "../lib/calendar-training";
+import type { ClassifiedWorkout } from "../lib/training-cycle";
 import { MUSCLE_LABELS, type LogRow } from "../lib/model";
 import { formatWorkoutDuration, workoutAnalytics, workoutDurationTicks } from "../lib/workout-analytics";
 import { AnalyticsPlot, AnalyticsSelect, type PlotPoint } from "./analytics-plot";
@@ -13,15 +15,16 @@ const weekdays = {
   zh: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
 };
 
-export function WorkoutAnalytics({ rows, today }: { rows: LogRow<"workout">[]; today: string }) {
+export function WorkoutAnalytics({ rows, today, classified, dailyStart, moveWeek, resetWeek }: {
+  rows: LogRow<"workout">[]; today: string; classified: ClassifiedWorkout[];
+  dailyStart: string; moveWeek: (direction: number) => void; resetWeek: () => void;
+}) {
   const { language, t } = useLanguage();
   const en = language === "en";
   const [range, setRange] = useState<"week" | 7 | 30>("week");
   const [view, setView] = useState<"day" | "week">("day");
-  const [browsingWeek, setBrowsingWeek] = useState<string>();
   const currentStart = weekStart(today);
-  const dailyStart = browsingWeek ?? currentStart;
-  const stats = useMemo(() => workoutAnalytics(rows, today, range, dailyStart), [rows, today, range, dailyStart]);
+  const stats = useMemo(() => workoutAnalytics(rows, today, range, dailyStart, classified), [rows, today, range, dailyStart, classified]);
   const current = stats.buckets.at(-1)!;
   const dayView = view === "day";
   const thisWeek = en ? "This week" : "本周";
@@ -38,22 +41,21 @@ export function WorkoutAnalytics({ rows, today }: { rows: LogRow<"workout">[]; t
     const weekEnd = activeWeek ? today : shiftDay(bucket.day, 6);
     const muscleLabel = (muscles: (typeof bucket.strength)[number]["muscles"]) =>
       muscles.map((muscle) => t(MUSCLE_LABELS[muscle])).join(en ? " + " : "＋");
-    const strengthDetails = bucket.strength.map(({ muscles, accessory, minutes }) => {
-      const name = muscleLabel(muscles);
-      const label = accessory ? (en ? (name ? `Light ${name.toLowerCase()}` : "Accessory strength") : name ? `轻量${name}` : "辅助力量") :
-        (name ? en ? `Strength (${name})` : `力量训练（${name}）` : t("力量训练"));
+    const strengthDetails = bucket.strength.map(({ muscles, type, minutes }) => {
+      const label = trainingGroupLabel(muscles, type, language);
       return minutes === null ? `${label} · ${en ? "Duration unlogged" : "未填时长"}` : `${label} ${format(minutes)}`;
     });
-    const timedMuscles = [...new Set(bucket.strength.flatMap(({ muscles, minutes }) => (minutes ?? 0) > 0 ? muscles : []))];
+    const timedMain = [...new Set(bucket.strength.flatMap(({ muscles, minutes, type }) =>
+      type === "main" && (minutes ?? 0) > 0 ? muscles : []))];
     return {
       day: bucket.day,
       label: dayView ? dateTitle(bucket.day, language)
         : `${dateRangeLabel(bucket.day, weekEnd, language)}${activeWeek ? ` · ${thisWeek}` : ""}`,
       axisCaption: dayView ? weekdays[language][i] : activeWeek ? thisWeek : undefined,
-      values: bucket.timed ? bucket.minutes : [null, null, null],
+      values: bucket.timed ? bucket.minutes : TRAINING_TYPES.map(() => null),
       state,
       barLabel: dayView ? future ? "○" : bucket.timed ? format(total, true) : "—" : undefined,
-      segmentLabel: dayView ? muscleLabel(timedMuscles) : undefined,
+      segmentLabel: dayView ? muscleLabel(timedMain) : undefined,
       details: future ? en ? "Future date" : "未来日期"
         : [bucket.timed ? `${en ? "Total" : "合计"} ${format(total)}` : "",
           ...strengthDetails,
@@ -82,18 +84,17 @@ export function WorkoutAnalytics({ rows, today }: { rows: LogRow<"workout">[]; t
     {dayView && <div className="workout-period">
       <div className="workout-week-navigation" role="group" aria-label={en ? "Select week" : "选择周"}>
         <IconButton icon="arrow" label={en ? "Previous week" : "上一周"} className="workout-week-back"
-          onClick={() => setBrowsingWeek(shiftDay(dailyStart, -7))}/>
+          onClick={() => moveWeek(-1)}/>
         <strong aria-live="polite">{dateRangeLabel(dailyStart, shiftDay(dailyStart, 6), language)}</strong>
         <IconButton icon="arrow" label={en ? "Next week" : "下一周"} disabled={dailyStart >= currentStart}
-          onClick={() => setBrowsingWeek(shiftDay(dailyStart, 7))}/>
+          onClick={() => moveWeek(1)}/>
       </div>
       {dailyStart === currentStart ? <span>{thisWeek}</span> :
-        <button type="button" className="text-link" onClick={() => setBrowsingWeek(undefined)}>{en ? "Back to this week" : "返回本周"}</button>}
+        <button type="button" className="text-link" onClick={resetWeek}>{en ? "Back to this week" : "返回本周"}</button>}
     </div>}
     <AnalyticsPlot key={dayView ? dailyStart : "weekly"} kind="stack" label={en ? "Workout duration" : "运动时长"} unit=""
       duration={{ format, ticks: workoutDurationTicks }}
-      series={[{ label: t("力量训练"), color: "var(--workout-strength)" }, { label: t("篮球"), color: "var(--workout-basketball)" },
-        { label: en ? "Other cardio" : "其他有氧", color: "var(--workout-cardio)" }]}
+      series={TRAINING_TYPES.map((type) => ({ label: TRAINING_TYPE_LABELS[language][type], color: `var(--training-${type})` }))}
       points={points}/>
     {dayView && <p className="fine workout-duration-key">{en ? "— No duration logged   ○ Future date" : "— 无时长记录　○ 未来日期"}</p>}
     <p className="fine">{en ? "Each logged session contributes its time once. Sessions without a duration still count toward active days."

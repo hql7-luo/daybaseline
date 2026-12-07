@@ -6,12 +6,15 @@ import { useLanguage } from "./language";
 import { useEffect, useMemo, useState } from "react";
 import { calendarDays } from "../lib/calendar";
 import { clearLocalDraft, readLocalDraft, writeLocalDraft } from "../lib/local-draft";
-import { compactDay, dateRangeLabel, dateTitle, isDay, shiftDay } from "../lib/dates";
+import { compactDay, dateRangeLabel, dateTitle, isDay, shiftDay, weekStart } from "../lib/dates";
 import { MUSCLES, MUSCLE_LABELS, WORKOUT_KINDS, WORKOUT_LABELS, workoutMuscles, type Exercise, type LogRow,
   type Muscle, type StrengthFavorite, type StrengthHistoryLink, type StrengthMove, type StrengthRole, type Workout, type WorkoutKind, type WorkoutPreset } from "../lib/model";
 import { dualWeight, strengthCatalog, type StrengthEntry } from "../lib/strength";
 import { MuscleVolume } from "./muscle-volume";
 import { WorkoutAnalytics } from "./workout-analytics";
+import { calendarWorkoutSummary, TRAINING_TYPES, TRAINING_TYPE_LABELS } from "../lib/calendar-training";
+import { classifiedWorkouts, type TrainingCycleSettings } from "../lib/training-cycle";
+import { MAIN_STRENGTH_MINUTES } from "../lib/training-load";
 import { weeklyWorkouts } from "../lib/trends";
 import { WorkoutList } from "./dashboard";
 import { checkStrengthCounts, draftStrengthMove, fitsStrengthRecord, legacyStrengthDraft, saveStrengthDraft,
@@ -299,12 +302,15 @@ export function WorkoutModal({ today, date, initial, plan, presets, draftKey, hi
       {kind === "strength" && <Field label={copy("训练用途", "Session role")}>
         <select value={strengthRole} onChange={(event) => setStrengthRole(event.target.value as StrengthRole)}
           aria-describedby="strength-role-help">
-          <option value="auto">{copy("自动（单练核心视为辅助）", "Automatic (core-only is accessory)")}</option>
-          <option value="accessory">{copy("轻量辅助训练", "Light accessory session")}</option>
+          <option value="auto">{MAIN_STRENGTH_MINUTES === null ? copy("自动（单练核心视为辅助）", "Automatic (core-only is accessory)")
+            : copy(`自动（${MAIN_STRENGTH_MINUTES} 分钟起为主要训练）`, `Automatic (main strength from ${MAIN_STRENGTH_MINUTES} min)`)}</option>
+          <option value="accessory">{copy("小练（辅助训练）", "Short or accessory session")}</option>
           <option value="main">{copy("主要力量训练", "Main strength session")}</option>
         </select>
-        <small className="fine" id="strength-role-help">{copy("仅影响轮转与连续天数。高负荷辅助训练仍计入恢复判断。",
-          "This controls rotation and the strength streak. Demanding accessory work still informs recovery.")}</small>
+        <small className="fine" id="strength-role-help">{copy(MAIN_STRENGTH_MINUTES === null ? "仅影响轮转与连续天数，高负荷辅助训练仍计入恢复判断。"
+            : `${MAIN_STRENGTH_MINUTES} 分钟是个人分类偏好。完成轮转加项时，可在备注开头写「轮转加项」。`,
+          MAIN_STRENGTH_MINUTES === null ? "This controls rotation and the strength streak. Demanding accessory work still informs recovery."
+            : "The duration is your personal preference. Start the notes with Rotation extra to identify a dedicated extra.")}</small>
       </Field>}
       <WorkoutMeasurementFields kind={kind} draft={measurements} change={changeMeasurements} error={measurementError}/>
       <Field label={t("训练备注（选填）")}><textarea rows={2} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)}
@@ -317,59 +323,70 @@ export function WorkoutModal({ today, date, initial, plan, presets, draftKey, hi
   </Modal>;
 }
 
-// Fit training types in a compact date cell and show full details once selected.
-function trainingTag(workout: Workout) {
-  if (workout.kind === "basketball") return "篮球";
-  if (workout.kind !== "strength") return "有氧";
-  const muscles = workoutMuscles(workout);
-  return muscles.length === 1 ? MUSCLE_LABELS[muscles[0]] : "力量";
-}
+const trainingWeekdays = { zh: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
+  en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] };
 
-export function TrainingPage({ today, day, selectDay, rows, presets, edit, remove, deletePreset, add, favorites, removeFavorite, focus, historyLinks, saveHistoryLink, draftBadge }: {
+export function TrainingPage({ today, day, selectDay, rows, presets, edit, remove, deletePreset, add, favorites, removeFavorite, focus, historyLinks, saveHistoryLink, draftBadge, trainingCycleSettings }: {
   today: string; day: string; selectDay: (day: string) => void; rows: LogRow<"workout">[]; presets: LogRow<"workout_preset">[];
   edit: (row: LogRow<"workout">) => void; remove: (row: LogRow<"workout">) => void;
   deletePreset: (row: LogRow<"workout_preset">) => void; add: (day: string) => void;
   favorites: LogRow<"strength_exercise">[]; removeFavorite: (row: LogRow<"strength_exercise">) => void; focus?: string;
   historyLinks?: StrengthHistoryLink[]; saveHistoryLink: (setup: string, ids: string[], unlink?: boolean) => Promise<void>;
-  draftBadge?: React.ReactNode;
+  draftBadge?: React.ReactNode; trainingCycleSettings?: TrainingCycleSettings;
 }) {
   const { language, t } = useLanguage();
   const ordered = useMemo(() => [...rows].sort((a, b) => b.payload.day.localeCompare(a.payload.day) || b.payload.time - a.payload.time), [rows]);
-  const recentStart = shiftDay(today, -6);
+  const currentWeek = weekStart(today);
+  const start = weekStart(day);
+  const end = shiftDay(start, 6);
+  const en = language === "en";
   const yesterday = shiftDay(today, -1);
   const dailyRows = ordered.filter(({ payload }) => payload.day === day);
-  const recent = new Map<string, Set<string>>();
-  for (const { payload } of ordered) {
-    if (payload.day < recentStart || payload.day > today) continue;
-    const tags = recent.get(payload.day) ?? new Set<string>();
-    tags.add(trainingTag(payload));
-    recent.set(payload.day, tags);
-  }
+  const classified = useMemo(() => classifiedWorkouts(rows, today, trainingCycleSettings), [rows, today, trainingCycleSettings]);
   const dateLabel = (date: string) => date === today ? t("今天") : date === yesterday ? t("昨天") : compactDay(date, language);
-  const dateSeparator = language === "en" ? ", " : "，";
-  const stats = weeklyWorkouts(rows.map(({ payload }) => payload), today);
+  const stats = weeklyWorkouts(classified.map(({ row }) => row.payload), today);
+  const moveWeek = (direction: number) => {
+    const next = shiftDay(day, direction * 7);
+    selectDay(next > today ? today : next);
+  };
+  const returnToCurrentWeek = () => selectDay(today);
 
   return <div className="subpage-grid">
     <div className="dashboard-column">
       <section className="card padded">
-        <CardHead title={t("最近 7 天")} icon="calendar">
-          <input className="sleep-date" type="date" max={today} value={day}
-            aria-label={language === "en" ? "Training date" : "训练日期"}
-            onChange={(event) => { if (event.target.value && event.target.value <= today) selectDay(event.target.value); }}/>
+        <CardHead title={en ? "Training calendar" : "训练周历"} icon="calendar">
+          <input className="sleep-date" type="date" max={today} value={day} aria-label={en ? "Training date" : "训练日期"}
+            onChange={(event) => { if (isDay(event.target.value) && event.target.value <= today) selectDay(event.target.value); }}/>
         </CardHead>
-        <div className="calendar-grid training-dates" role="group" aria-label={t("最近 7 天训练")}>
-          {calendarDays(recentStart, today).map((date) => {
-            const tags = [...(recent.get(date) ?? [])];
-            const shown = tags.length > 2 ? [tags[0], `+${tags.length - 1}`] : tags;
-            return <button key={date} type="button" className={`calendar-day${tags.length ? " recorded" : ""}`}
+        <div className="workout-period training-week-toolbar">
+          <div className="workout-week-navigation" role="group" aria-label={en ? "Select training week" : "切换训练周"}>
+            <IconButton icon="arrow" label={en ? "Previous week" : "上一周"} className="workout-week-back"
+              onClick={() => moveWeek(-1)}/>
+            <strong aria-live="polite">{dateRangeLabel(start, end, language)}</strong>
+            <IconButton icon="arrow" label={en ? "Next week" : "下一周"} disabled={start >= currentWeek}
+              onClick={() => moveWeek(1)}/>
+          </div>
+          {start === currentWeek ? <span>{en ? "This week" : "本周"}</span> :
+            <button type="button" className="text-link" onClick={returnToCurrentWeek}>{en ? "Back to this week" : "回到本周"}</button>}
+        </div>
+        <div className="calendar-grid training-dates" role="group" aria-label={en ? "Monday to Sunday training" : "周一至周日训练"}>
+          {calendarDays(start, end).map((date, index) => {
+            const future = date > today;
+            const { tags } = calendarWorkoutSummary(classified.filter(({ row }) => row.payload.day === date), language);
+            const description = future ? (en ? "Future date" : "未来日期")
+              : tags.map(({ label }) => label).join(en ? ", " : "、") || (en ? "No workout logged" : "未记训练");
+            return <button key={date} type="button" className="calendar-day training-week-day" disabled={future}
               aria-pressed={date === day} aria-current={date === today ? "date" : undefined}
-              aria-label={[dateTitle(date, language), tags.length ? tags.map((tag) => t(tag)).join(language === "en" ? ", " : "、") : t("未记训练")].join(dateSeparator)}
-              onClick={() => selectDay(date)}>
-              <strong>{date === yesterday && language === "en" ? "Yday" : dateLabel(date)}</strong>
-              {shown.length ? shown.map((tag) => <span key={tag}>{t(tag)}</span>) : <span>—</span>}
+              aria-label={`${dateTitle(date, language)} · ${description}`} onClick={() => selectDay(date)}>
+              <small>{trainingWeekdays[language][index]}</small>
+              <strong>{en ? compactDay(date, language) : `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`}</strong>
+              {tags.map(({ type, label }) => <span key={`${type}:${label}`} className="training-tag" data-training-type={type}>{label}</span>)}
             </button>;
           })}
         </div>
+        <ul className="training-week-legend" aria-label={en ? "Training types" : "训练类型"}>
+          {TRAINING_TYPES.map((type) => <li key={type} className="training-tag" data-training-type={type}>{TRAINING_TYPE_LABELS[language][type]}</li>)}
+        </ul>
         <section className="training-day-records" aria-labelledby="training-day-heading">
           <h3 id="training-day-heading">{t`${dateLabel(day)}的训练`}</h3>
           {dailyRows.length ? <WorkoutList rows={dailyRows} onEdit={edit} onDelete={remove} showDetails showStrengthDetails/> :
@@ -383,7 +400,8 @@ export function TrainingPage({ today, day, selectDay, rows, presets, edit, remov
           <div><span>{t("篮球")}</span><strong>{stats.basketball} <small>{t("/ 2 天")}</small></strong><progress aria-label={t("本周篮球天数")} max={2} value={Math.min(2, stats.basketball)}/></div>
           <div><span>{t("腿部")}</span><strong className="leg-status">{stats.muscles.legs.size ? t("已训练") : t("待训练")}</strong><small>{t("每周至少 1 天")}</small></div>
         </div>
-        <WorkoutAnalytics rows={rows} today={today}/>
+        <WorkoutAnalytics rows={rows} today={today} classified={classified} dailyStart={start}
+          moveWeek={moveWeek} resetWeek={returnToCurrentWeek}/>
         <MuscleVolume rows={rows} today={today} links={historyLinks}/>
       </section>
     </div>

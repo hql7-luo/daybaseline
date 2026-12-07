@@ -286,7 +286,7 @@ export function TrainingRecommendation({ steps, rows, profile, nights, day, toda
   // Render what was logged, while leaving the next recommendation independent.
   const completedExtra = result.extraCompleted && result.completed.muscles.length > 0;
   const completedGroups = muscles(result.completed.muscles, completedExtra ? undefined : copy("＋", " + "));
-  const completedTitle = completedExtra ? copy("加项训练已完成", "Extra training complete")
+  const completedTitle = completedExtra ? copy("加练已完成", "Extra training complete")
     : copy("力量训练已完成", "Strength training complete");
   const accessoryGroups = result.accessoryMuscles && muscles(result.accessoryMuscles);
   const title = {
@@ -324,11 +324,12 @@ export function TrainingRecommendation({ steps, rows, profile, nights, day, toda
       {checkInAvailable && <Button variant="quiet" className="cycle-check-in-toggle" aria-expanded={editing} aria-controls={checkInId}
         onClick={() => setEditing((open) => !open)}>{copy("更新状态", "Update check-in")}</Button>}
     </div>
-    <div aria-live="polite" className="cycle-advice-summary" data-recovery={recovery}>
+    <div aria-live="polite" className="cycle-advice-summary" data-recovery={recovery}
+      data-training-type={result.advice === "completed" ? (completedExtra ? "extra" : "main") : undefined}>
       <strong>{title}</strong>
       {details && <p className="cycle-advice-reason">{details}</p>}
-      {result.accessoryMuscles && <p className="cycle-advice-reason">
-        {copy("辅助训练已完成", "Accessory training complete")}{accessoryGroups && ` · ${accessoryGroups}`}
+      {result.accessoryMuscles && <p className="cycle-advice-reason training-tag" data-training-type="small">
+        {copy("小练已完成", "Short strength complete")}{accessoryGroups && ` · ${accessoryGroups}`}
       </p>}
       <p className="cycle-advice-next">{copy("下一次力量训练", "Next in rotation")} · <b>{nextLabel}</b></p>
     </div>
