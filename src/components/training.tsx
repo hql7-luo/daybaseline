@@ -304,7 +304,7 @@ export function WorkoutModal({ today, date, initial, plan, presets, draftKey, hi
           aria-describedby="strength-role-help">
           <option value="auto">{MAIN_STRENGTH_MINUTES === null ? copy("自动（单练核心视为辅助）", "Automatic (core-only is accessory)")
             : copy(`自动（${MAIN_STRENGTH_MINUTES} 分钟起为主要训练）`, `Automatic (main strength from ${MAIN_STRENGTH_MINUTES} min)`)}</option>
-          <option value="accessory">{copy("小练（辅助训练）", "Short or accessory session")}</option>
+          <option value="accessory">{copy("辅助训练（不推进轮转）", "Accessory training (does not advance rotation)")}</option>
           <option value="main">{copy("主要力量训练", "Main strength session")}</option>
         </select>
         <small className="fine" id="strength-role-help">{copy(MAIN_STRENGTH_MINUTES === null ? "仅影响轮转与连续天数，高负荷辅助训练仍计入恢复判断。"
@@ -325,6 +325,9 @@ export function WorkoutModal({ today, date, initial, plan, presets, draftKey, hi
 
 const trainingWeekdays = { zh: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
   en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] };
+
+// Use the most prominent session to color the day, while each tag keeps its own color.
+const trainingCardOrder = ["main", "extra", "basketball", "cardio", "small"] as const;
 
 export function TrainingPage({ today, day, selectDay, rows, presets, edit, remove, deletePreset, add, favorites, removeFavorite, focus, historyLinks, saveHistoryLink, draftBadge, trainingCycleSettings }: {
   today: string; day: string; selectDay: (day: string) => void; rows: LogRow<"workout">[]; presets: LogRow<"workout_preset">[];
@@ -373,9 +376,10 @@ export function TrainingPage({ today, day, selectDay, rows, presets, edit, remov
           {calendarDays(start, end).map((date, index) => {
             const future = date > today;
             const { tags } = calendarWorkoutSummary(classified.filter(({ row }) => row.payload.day === date), language);
+            const cardType = trainingCardOrder.find((type) => tags.some((tag) => tag.type === type));
             const description = future ? (en ? "Future date" : "未来日期")
               : tags.map(({ label }) => label).join(en ? ", " : "、") || (en ? "No workout logged" : "未记训练");
-            return <button key={date} type="button" className="calendar-day training-week-day" disabled={future}
+            return <button key={date} type="button" className="calendar-day training-week-day" data-training-type={cardType} disabled={future}
               aria-pressed={date === day} aria-current={date === today ? "date" : undefined}
               aria-label={`${dateTitle(date, language)} · ${description}`} onClick={() => selectDay(date)}>
               <small>{trainingWeekdays[language][index]}</small>
@@ -385,7 +389,9 @@ export function TrainingPage({ today, day, selectDay, rows, presets, edit, remov
           })}
         </div>
         <ul className="training-week-legend" aria-label={en ? "Training types" : "训练类型"}>
-          {TRAINING_TYPES.map((type) => <li key={type} className="training-tag" data-training-type={type}>{TRAINING_TYPE_LABELS[language][type]}</li>)}
+          {TRAINING_TYPES.filter((type) => type !== "extra").map((type) => <li key={type} className="training-tag" data-training-type={type}>
+            {type === "main" ? (en ? "Main strength / extra" : "主要训练／加练") : TRAINING_TYPE_LABELS[language][type]}
+          </li>)}
         </ul>
         <section className="training-day-records" aria-labelledby="training-day-heading">
           <h3 id="training-day-heading">{t`${dateLabel(day)}的训练`}</h3>

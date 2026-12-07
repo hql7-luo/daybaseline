@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { dateRangeLabel, dateTitle, shiftDay, weekStart } from "../lib/dates";
 import { trainingGroupLabel, TRAINING_TYPES, TRAINING_TYPE_LABELS } from "../lib/calendar-training";
+import { isLightTrainingDay } from "../lib/training-load";
 import type { ClassifiedWorkout } from "../lib/training-cycle";
 import { MUSCLE_LABELS, type LogRow } from "../lib/model";
 import { formatWorkoutDuration, workoutAnalytics, workoutDurationTicks } from "../lib/workout-analytics";
@@ -41,8 +42,12 @@ export function WorkoutAnalytics({ rows, today, classified, dailyStart, moveWeek
     const weekEnd = activeWeek ? today : shiftDay(bucket.day, 6);
     const muscleLabel = (muscles: (typeof bucket.strength)[number]["muscles"]) =>
       muscles.map((muscle) => t(MUSCLE_LABELS[muscle])).join(en ? " + " : "＋");
+    const lightDay = isLightTrainingDay(bucket.strength.map(({ minutes }) => ({ kind: "strength", minutes })),
+      bucket.strength.some(({ type }) => type === "main" || type === "extra"));
     const strengthDetails = bucket.strength.map(({ muscles, type, minutes }) => {
-      const label = trainingGroupLabel(muscles, type, language);
+      const label = type === "small" && !lightDay
+        ? `${en ? "Accessory" : "辅助"} · ${trainingGroupLabel(muscles, "main", language)}`
+        : trainingGroupLabel(muscles, type, language);
       return minutes === null ? `${label} · ${en ? "Duration unlogged" : "未填时长"}` : `${label} ${format(minutes)}`;
     });
     const timedMain = [...new Set(bucket.strength.flatMap(({ muscles, minutes, type }) =>
@@ -94,7 +99,7 @@ export function WorkoutAnalytics({ rows, today, classified, dailyStart, moveWeek
     </div>}
     <AnalyticsPlot key={dayView ? dailyStart : "weekly"} kind="stack" label={en ? "Workout duration" : "运动时长"} unit=""
       duration={{ format, ticks: workoutDurationTicks }}
-      series={TRAINING_TYPES.map((type) => ({ label: TRAINING_TYPE_LABELS[language][type], color: `var(--training-${type})` }))}
+      series={TRAINING_TYPES.map((type) => ({ label: type === "small" ? (en ? "Accessory strength" : "辅助力量") : TRAINING_TYPE_LABELS[language][type], color: `var(--training-${type})` }))}
       points={points}/>
     {dayView && <p className="fine workout-duration-key">{en ? "— No duration logged   ○ Future date" : "— 无时长记录　○ 未来日期"}</p>}
     <p className="fine">{en ? "Each logged session contributes its time once. Sessions without a duration still count toward active days."

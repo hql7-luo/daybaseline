@@ -329,7 +329,7 @@ export function TrainingRecommendation({ steps, rows, profile, nights, day, toda
       <strong>{title}</strong>
       {details && <p className="cycle-advice-reason">{details}</p>}
       {result.accessoryMuscles && <p className="cycle-advice-reason training-tag" data-training-type="small">
-        {copy("小练已完成", "Short strength complete")}{accessoryGroups && ` · ${accessoryGroups}`}
+        {result.lightPractice ? copy("轻练已完成", "Light practice complete") : copy("辅助训练已记录", "Accessory work logged")}{accessoryGroups && ` · ${accessoryGroups}`}
       </p>}
       <p className="cycle-advice-next">{copy("下一次力量训练", "Next in rotation")} · <b>{nextLabel}</b></p>
     </div>
