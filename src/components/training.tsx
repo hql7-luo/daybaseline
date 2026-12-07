@@ -384,7 +384,10 @@ export function TrainingPage({ today, day, selectDay, rows, presets, edit, remov
               aria-label={`${dateTitle(date, language)} · ${description}`} onClick={() => selectDay(date)}>
               <small>{trainingWeekdays[language][index]}</small>
               <strong>{en ? compactDay(date, language) : `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`}</strong>
-              {tags.map(({ type, label }) => <span key={`${type}:${label}`} className="training-tag" data-training-type={type}>{label}</span>)}
+              {tags.map(({ type, label }) => <span key={`${type}:${label}`} className="training-tag" data-training-type={type}>
+                {(type === "basketball" || type === "cardio") && <Icon name={type === "basketball" ? "ball" : "bolt"} size={13}/>}
+                <span>{label}</span>
+              </span>)}
             </button>;
           })}
         </div>
