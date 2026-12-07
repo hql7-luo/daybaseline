@@ -34,7 +34,7 @@ test("chest, back with basketball, then light core leaves shoulders ready to tra
   assert.equal(completedExtra(trainingCycle(rows, today)), undefined);
   assert.equal(trainingPlan(rows, DEFAULT_PROFILE, today, result).reduced, false);
   assert.deepEqual(calendarWorkoutSummary(classifiedWorkouts([light], today), "zh"),
-    { tags: [{ type: "small", label: "小练核心" }], full: "小练核心", minutes: 12, incomplete: false });
+    { tags: [{ type: "small", label: "轻练核心" }], full: "轻练核心", minutes: 12, incomplete: false });
   assert.deepEqual(estimateWorkoutEnergy(light.payload, 80), estimateWorkoutEnergy({ ...light.payload, strengthRole: "main" }, 80));
   assert.equal(advice([...rows, core({}, today)]).completed.strength, false);
 });

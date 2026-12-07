@@ -19,8 +19,8 @@ test("calendar and chart preserve full group names, durations, and workout categ
   ];
   const classified = classifiedWorkouts(rows, day);
   const result = calendarWorkoutSummary(classified, "zh");
-  assert.deepEqual(result.tags.map(({ type }) => type), ["main", "small", "basketball", "cardio", "cardio"]);
-  assert.match(result.full, /胸＋背.*小练核心.*篮球.*跑步机爬坡.*Swimming/);
+  assert.deepEqual(result.tags.map(({ type }) => type), ["main", "supplement", "basketball", "cardio"]);
+  assert.deepEqual(result.tags.map(({ label }) => label), ["胸＋背", "核心", "篮球", "有氧"]);
   assert.equal(result.minutes, 140);
   assert.equal(result.incomplete, true);
   assert.equal(weeklyWorkouts(rows.map(({ payload }) => payload), day).strength, 1);
@@ -46,4 +46,15 @@ test("the public demo keeps the general automatic classification", () => {
   const shortBack = workout("short-back", "strength", 10, { muscles: ["back"] });
   assert.equal(classifiedWorkouts([shortBack], day)[0].type, "main");
   assert.equal(trainingCycle([shortBack], day).slots.find(({ slot }) => slot === "back").progress.status, "done");
+});
+
+test("calendar names the primary muscle and groups cardio without inventing missing muscles", () => {
+  const rows = [
+    workout("unknown", "strength", 50),
+    workout("bike", "cycling", 12),
+    workout("walk", "incline", 29),
+  ];
+  assert.deepEqual(calendarWorkoutSummary(classifiedWorkouts(rows, day), "zh").tags, [
+    { type: "main", label: "部位未记" }, { type: "cardio", label: "有氧" },
+  ]);
 });
