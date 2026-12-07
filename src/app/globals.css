@@ -51,6 +51,16 @@
   --workout-strength: #2563eb;
   --workout-basketball: #d78a0a;
   --workout-cardio: #159572;
+  --training-main: var(--workout-strength);
+  --training-small: #87a9d2;
+  --training-extra: #8452d5;
+  --training-basketball: var(--workout-basketball);
+  --training-cardio: var(--workout-cardio);
+  --training-main-ink: #2056bd;
+  --training-small-ink: #405f84;
+  --training-extra-ink: #6a36bb;
+  --training-basketball-ink: #9a5408;
+  --training-cardio-ink: #107458;
   --flexible-deficit: #2f8d61;
   --flexible-surplus: #b76134;
   --flexible-mark: #c75327;
@@ -90,6 +100,13 @@
   --workout-strength: #6195ff;
   --workout-basketball: #ffb744;
   --workout-cardio: #34d6a4;
+  --training-small: #91b4de;
+  --training-extra: #b99aff;
+  --training-main-ink: #8eb7ff;
+  --training-small-ink: #a8c2e2;
+  --training-extra-ink: #c7acff;
+  --training-basketball-ink: #ffc273;
+  --training-cardio-ink: #79dfbd;
   --flexible-deficit: #75c59a;
   --flexible-surplus: #f0ab7c;
   --flexible-mark: #f18455;
@@ -479,11 +496,25 @@ html[lang="en"] .food-tabs button { min-width: 0; padding-inline: 4px; white-spa
 .history-row { min-width: 0; min-height: 42px; display: flex; align-items: center; gap: 10px; padding: 4px 0; overflow-wrap: anywhere; }
 .history-row > :first-child { flex: 1; }
 .history-row strong { color: var(--text); }
-.training-dates { grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.75rem), 1fr)); }
-.training-dates .calendar-day { min-height: 60px; gap: 3px; }
-.training-dates .calendar-day strong { font-size: var(--type-axis); white-space: nowrap; }
-.training-dates .calendar-day span { font-size: var(--type-axis); }
-html[lang="en"] .training-dates .calendar-day span { white-space: nowrap; overflow-wrap: normal; }
+.training-week-toolbar { flex-wrap: wrap; margin-block: 3px 8px; }
+.training-dates { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(3px, 1vw, 8px); }
+.training-dates .training-week-day {
+  align-content: start; align-items: center; min-height: 78px; gap: 4px; padding: 6px 2px;
+  text-align: center; overflow-wrap: anywhere;
+}
+.training-dates .training-week-day small { color: var(--muted); font-size: .72rem; }
+.training-dates .training-week-day strong { font-size: var(--type-axis); }
+.training-dates .training-week-day:disabled { background: var(--inset); opacity: .60; }
+.training-tag[data-training-type="main"] { --tag-color: var(--training-main); --tag-ink: var(--training-main-ink); }
+.training-tag[data-training-type="small"] { --tag-color: var(--training-small); --tag-ink: var(--training-small-ink); }
+.training-tag[data-training-type="extra"] { --tag-color: var(--training-extra); --tag-ink: var(--training-extra-ink); }
+.training-tag[data-training-type="basketball"] { --tag-color: var(--training-basketball); --tag-ink: var(--training-basketball-ink); }
+.training-tag[data-training-type="cardio"] { --tag-color: var(--training-cardio); --tag-ink: var(--training-cardio-ink); }
+.training-tag[data-training-type] { color: var(--tag-ink); font-size: .75rem; font-weight: 640; line-height: 1.25; }
+.training-week-legend { display: flex; flex-wrap: wrap; gap: 5px 12px; margin-top: 9px; list-style: none; }
+.training-week-legend li { display: inline-flex; align-items: center; gap: 4px; }
+.training-week-legend li::before { content: ""; width: .45rem; height: .45rem; border-radius: 50%; background: var(--tag-color); }
+.training-dates .training-week-day[aria-pressed="true"] { border-color: var(--accent); background: var(--tint); }
 .training-day-records { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
 .training-day-records h3 { font-size: .94rem; font-weight: 700; }
 .training-stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 11px; margin-bottom: 15px; }

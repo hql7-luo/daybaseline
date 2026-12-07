@@ -45,3 +45,5 @@
 @media (max-width: 689px) {
   .overview-health > .health-advice { order: -1; }
 }
+
+.cycle-advice-summary[data-training-type="extra"] { border-inline-start-color: var(--training-extra); }

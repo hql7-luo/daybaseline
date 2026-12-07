@@ -143,26 +143,20 @@ html[data-theme="dark"] .calendar-page {
   --calendar-weight: #fbcfe8;
   --calendar-steps: #99f6e4;
 }
-.calendar-page .calendar-day.training { --calendar-tone: var(--calendar-training); }
 .calendar-page .calendar-day.sleep { --calendar-tone: var(--calendar-sleep); }
 .calendar-page .calendar-day.weight { --calendar-tone: var(--calendar-weight); }
 .calendar-page .calendar-day.steps { --calendar-tone: var(--calendar-steps); }
-.calendar-page .calendar-day:is(.training, .sleep, .weight, .steps) {
+.calendar-page .calendar-day:is(.sleep, .weight, .steps) {
   color: var(--calendar-tone); background: color-mix(in srgb, var(--calendar-tone) 14%, var(--inset));
   border-color: color-mix(in srgb, var(--calendar-tone) 38%, var(--border));
 }
 .calendar-page .calendar-day[data-partial="true"] { border-style: dashed; }
 .calendar-page .calendar-day[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .calendar-day.missing small { color: var(--muted); }
-.calendar-page .calendar-day.training :is(.calendar-training-full, .calendar-training-short) {
+.calendar-page .calendar-day.training .training-tag {
   max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center;
 }
-.calendar-training-short { display: none; }
-.calendar-quarter .calendar-training-full { display: none; }
-.calendar-quarter .calendar-training-short { display: inline; }
 @media (max-width: 520px) {
-  .calendar-training-full { display: none; }
-  .calendar-training-short { display: inline; }
   .calendar-metrics { display: flex; flex-wrap: wrap; }
 }
 .step-trend .analytics-mark-bar[data-partial="true"] {
