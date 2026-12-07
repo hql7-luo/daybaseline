@@ -4,7 +4,7 @@ import { calendarWorkoutSummary } from "../src/lib/calendar-training.ts";
 import { shiftDay } from "../src/lib/dates.ts";
 import { estimateWorkoutEnergy } from "../src/lib/energy.ts";
 import { DEFAULT_PROFILE } from "../src/lib/model.ts";
-import { recommendTraining, trainingCycle } from "../src/lib/training-cycle.ts";
+import { classifiedWorkouts, recommendTraining, trainingCycle } from "../src/lib/training-cycle.ts";
 import { trainingPlan } from "../src/lib/training-plan.ts";
 
 const today = "2026-08-18";
@@ -33,7 +33,8 @@ test("chest, back with basketball, then light core leaves shoulders ready to tra
   assert.equal(result.evidence.muscleDates.core.last, "2026-08-17");
   assert.equal(completedExtra(trainingCycle(rows, today)), undefined);
   assert.equal(trainingPlan(rows, DEFAULT_PROFILE, today, result).reduced, false);
-  assert.deepEqual(calendarWorkoutSummary([light.payload], "zh"), { full: "核心", compact: "核心", minutes: 12, incomplete: false });
+  assert.deepEqual(calendarWorkoutSummary(classifiedWorkouts([light], today), "zh"),
+    { tags: [{ type: "small", label: "小练核心" }], full: "小练核心", minutes: 12, incomplete: false });
   assert.deepEqual(estimateWorkoutEnergy(light.payload, 80), estimateWorkoutEnergy({ ...light.payload, strengthRole: "main" }, 80));
   assert.equal(advice([...rows, core({}, today)]).completed.strength, false);
 });
@@ -75,7 +76,7 @@ test("manual primary and accessory roles override the inferred role", () => {
 
 test("a streak of three short low-load main days does not mandate a recovery session", () => {
   const rows = ["chest", "back", "legs"].map((muscle, index) =>
-    session(["2026-08-15", "2026-08-16", "2026-08-17"][index], muscle, { minutes: 10, intensity: "light" }));
+    session(["2026-08-15", "2026-08-16", "2026-08-17"][index], muscle, { minutes: 10, intensity: "light", strengthRole: "main" }));
   const result = advice(rows);
   assert.equal(result.evidence.consecutive, 3);
   assert.equal(result.evidence.loadedStreak, false);

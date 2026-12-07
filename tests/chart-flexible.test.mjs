@@ -33,9 +33,9 @@ test("training duration groups known muscles while weekly strength counts only u
   assert.equal(weeklyWorkouts([auxiliary.payload], day).strength, 0);
   assert.equal(weeklyWorkouts(entries.map(({ payload }) => payload), day).strength, 1);
   const result = workoutAnalytics(entries, day, "week").days.find((item) => item.day === day);
-  assert.deepEqual(result.minutes, [120, 0, 0]);
-  assert.deepEqual(result.strength.map(({ muscles, accessory }) => [muscles, accessory]), [
-    [["core"], true], [["chest", "back"], false], [["shoulders"], false],
+  assert.deepEqual(result.minutes, [110, 10, 0, 0, 0]);
+  assert.deepEqual(result.strength.map(({ muscles, type }) => [muscles, type]), [
+    [["chest", "back"], "main"], [["core"], "small"], [["shoulders"], "main"],
   ]);
 });
 
