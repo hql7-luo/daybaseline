@@ -6,7 +6,7 @@ import { deficitGoal } from "./energy.ts";
 import { MUSCLES, recordsOf, workoutMuscles, type LogRow, type Muscle, type Profile, type Row, type Workout } from "./model.ts";
 import type { Night } from "./sleep.ts";
 import { progressionTrend, sessionVolume, strengthEntries, strengthHistorySetup, workingSets, type StrengthEntry } from "./strength.ts";
-import { explicitRotationExtra, hasRecoveryLoad, precedingMainStreak, trainingRole, trainingSessions } from "./training-load.ts";
+import { explicitRotationExtra, hasRecoveryLoad, isLightTrainingDay, precedingMainStreak, trainingRole, trainingRoles, trainingSessions } from "./training-load.ts";
 
 export const TRAINING_CYCLE_ORDER = ["chest", "back", "shoulders", "legs", "extra"] as const;
 export const DEFAULT_EXTRA_MUSCLES: Muscle[] = ["arms", "core"];
@@ -115,7 +115,8 @@ function replayCycle(workouts: LogRow<"workout">[], day: string, settings: Train
   const countedToday = new Set<TrainingCycleSlot>();
   const extraWorkoutIds = new Set<string>();
   const pendingSlot = () => order.find((slot) => !progress.has(slot));
-  const exercises = workouts.filter(({ payload }) => trainingRole(payload) === "main").map(({ id, payload }) => ({
+  const roles = trainingRoles(workouts.map(({ payload }) => payload));
+  const exercises = workouts.filter(({ payload }) => roles.get(payload) === "main").map(({ id, payload }) => ({
     day: payload.day, time: timeOf(payload.time), kind: "workout" as const, id, payload,
   }));
   const actions = (settings.actions ?? []).filter((action) => action.day <= day);
@@ -191,10 +192,11 @@ export function classifiedWorkouts(rows: Row[], through: string, settings?: Trai
   const source = trainingSource(rows);
   const workouts = datedWorkouts(source.rows, through);
   const { extraWorkoutIds } = replayCycle(workouts, through, normalizeTrainingCycleSettings(settings) ?? {});
+  const roles = trainingRoles(workouts.map(({ payload }) => payload));
   return workouts.map((row) => {
     const { payload } = row;
     const type = payload.kind === "basketball" ? "basketball" : payload.kind !== "strength" ? "cardio"
-      : extraWorkoutIds.has(row.id) ? "extra" : trainingRole(payload) === "accessory" ? "small" : "main";
+      : extraWorkoutIds.has(row.id) ? "extra" : roles.get(payload) === "accessory" ? "small" : "main";
     return { row, type };
   });
 }
@@ -325,8 +327,9 @@ export function recommendTraining({ rows, profile, nights, day: selected, today,
   const strengthForTrend: LogRow<"workout">[] = [];
   const loadedMainDates = new Set<string>();
   const loadedAccessoryDates = new Set<string>();
+  const roles = trainingRoles(workouts.map(({ payload }) => payload));
   for (const row of strength) {
-    const role = trainingRole(row.payload);
+    const role = roles.get(row.payload)!;
     if (role === "cardio") continue;
     const loaded = hasRecoveryLoad(row.payload, role);
     if (role === "main") mainStrength.push(row);
@@ -413,6 +416,7 @@ export function recommendTraining({ rows, profile, nights, day: selected, today,
     && !todaysStrength.some((workout) => workoutMuscles(workout).includes("legs"));
   return { day, cycle, target, advice, reasons, light, checkIn, alternate, optionalCardio, example: source.example || exampleSleep,
     extraCompleted: cycle.extraOnlyOnDay,
+    lightPractice: isLightTrainingDay(todaysAccessory, todaysStrength.length > 0),
     accessoryMuscles: todaysAccessory.length ? recordedMuscles(todaysAccessory) : null,
     completed: { strength: todaysStrength.length > 0, muscles: recordedMuscles(todaysStrength),
       basketball: basketball === day, cardio: cardio === day },

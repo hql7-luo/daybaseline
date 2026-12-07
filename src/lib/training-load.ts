@@ -36,6 +36,41 @@ export function trainingRole(workout: Workout): "main" | "accessory" | "cardio" 
   return "main";
 }
 
+// Combine timed auto sessions only when the day has no already designated main session.
+export function trainingRoles(workouts: Workout[]) {
+  const roles = new Map(workouts.map((workout) => [workout, trainingRole(workout)]));
+  if (MAIN_STRENGTH_MINUTES === null) return roles;
+
+  const days = new Map<string, Workout[]>();
+  for (const workout of workouts) {
+    if (workout.kind !== "strength") continue;
+    const entries = days.get(workout.day) ?? [];
+    entries.push(workout);
+    days.set(workout.day, entries);
+  }
+  for (const day of days.values()) {
+    if (day.some((workout) => roles.get(workout) === "main")) continue;
+    const automatic = day.filter((workout) => workout.strengthRole !== "accessory"
+      && workout.minutes !== null && Number.isFinite(workout.minutes) && workout.minutes > 0);
+    const minutes = automatic.reduce((total, workout) => total + (workout.minutes ?? 0), 0);
+    if (minutes < MAIN_STRENGTH_MINUTES) continue;
+    const primary = automatic.filter((workout) => {
+      const muscles = workoutMuscles(workout);
+      return muscles.length !== 1 || muscles[0] !== "core";
+    });
+    for (const workout of primary.length ? primary : automatic) roles.set(workout, "main");
+  }
+  return roles;
+}
+
+// A day with missing durations cannot be confirmed as under the personal threshold.
+export function isLightTrainingDay(workouts: Pick<Workout, "kind" | "minutes">[], hasMain: boolean) {
+  const strength = workouts.filter(({ kind }) => kind === "strength");
+  return !hasMain && strength.length > 0 && (MAIN_STRENGTH_MINUTES === null ||
+    (strength.every(({ minutes }) => minutes !== null && Number.isFinite(minutes) && minutes > 0)
+      && strength.reduce((total, { minutes }) => total + (minutes ?? 0), 0) < MAIN_STRENGTH_MINUTES));
+}
+
 // Use recorded working sets (or legacy set totals), duration, intensity and muscle coverage.
 export function strengthRecoveryLoad(workout: Workout, role: "main" | "accessory") {
   const muscles = workoutMuscles(workout);
@@ -66,8 +101,7 @@ export function hasRecoveryLoad(workout: Workout, role = trainingRole(workout)) 
 export function trainingSessions(workouts: Workout[]) {
   const main: Workout[] = [], accessory: Workout[] = [], recovery: Workout[] = [];
   const mainDays = new Set<string>(), recoveryDays = new Set<string>();
-  for (const workout of workouts) {
-    const role = trainingRole(workout);
+  for (const [workout, role] of trainingRoles(workouts)) {
     if (role === "main") {
       main.push(workout);
       mainDays.add(workout.day);

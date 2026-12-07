@@ -1,7 +1,7 @@
 import { shiftDay } from "./dates.ts";
 import { isRir, MUSCLES, recordedExerciseMuscle, workoutMuscles, type LogRow, type StrengthHistoryLink } from "./model.ts";
 import { progressionTrend, strengthEntries, strengthHistorySetup, workingSets, workoutStrength, type StrengthEntry } from "./strength.ts";
-import { trainingRole } from "./training-load.ts";
+import { trainingRoles } from "./training-load.ts";
 
 function comparableMidpoint(values: number[]) {
   if (values.length < 2) return null;
@@ -12,6 +12,7 @@ function comparableMidpoint(values: number[]) {
 
 export function muscleVolume(rows: LogRow<"workout">[], today: string, days: 7 | 30, links?: StrengthHistoryLink[]) {
   const strength = rows.filter(({ payload }) => payload.kind === "strength" && payload.day <= today);
+  const roles = trainingRoles(strength.map(({ payload }) => payload));
   const start = shiftDay(today, 1 - days);
   const current = strength.filter(({ payload }) => payload.day >= start);
   const preceding = [1, 2, 3].map((index) => {
@@ -46,7 +47,7 @@ export function muscleVolume(rows: LogRow<"workout">[], today: string, days: 7 |
         for (const set of sets) {
           if (set.reps === null || !Number.isFinite(set.reps) || set.reps <= 0) { missing++; continue; }
           work++;
-          if (trainingRole(payload) === "accessory") accessory++;
+          if (roles.get(payload) === "accessory") accessory++;
           else main++;
           if (isRir(set.rir)) {
             knownRir++;

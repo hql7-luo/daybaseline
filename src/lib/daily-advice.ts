@@ -6,7 +6,7 @@ import { mealFoodPool, mealPortions } from "./meal-plan.ts";
 import { MEAL_LABELS, recordsOf, type FoodDraft, type Meal, type Nutrition, type Profile, type Row } from "./model.ts";
 import { foodTotals, MACROS, number, portionText, sum, whole, type Macro } from "./nutrition.ts";
 import { sleepGuidance, sleepQuality } from "./sleep-quality.ts";
-import { hasRecoveryLoad, precedingMainStreak, trainingRole } from "./training-load.ts";
+import { hasRecoveryLoad, precedingMainStreak, trainingSessions } from "./training-load.ts";
 import { translate } from "./locale.ts";
 import type { Night } from "./sleep.ts";
 import type { StepIndex } from "./steps.ts";
@@ -232,8 +232,9 @@ export function dailyHealthAdvice({ rows, profile, nights, day, today, now, step
     ? calendarStats(filtered, profile, currentDay ? shiftDay(day, -7) : day, day, today, now, steps).days : [];
   const nutrition = currentDay && nutritionDays.length ? nutritionAdvice(filtered, nutritionDays, day, now, hunger) : null;
   const nutritionLine = pastDay ? historicalNutritionLine(nutritionDays[0]) : nutrition?.line;
-  const loadedWork = recordsOf(filtered, "workout").map(({ payload }) => ({ ...payload, exercises: payload.exercises ?? [] }))
-    .filter((workout) => workout.day <= day && hasRecoveryLoad(workout));
+  const sessions = trainingSessions(recordsOf(filtered, "workout").map(({ payload }) => ({ ...payload, exercises: payload.exercises ?? [] }))
+    .filter((workout) => workout.day <= day));
+  const loadedWork = sessions.recovery;
   const loaded = loadedWork.some((workout) => workout.day === day);
   const sleepLines = sleep ? sleepGuidance(sleep, loaded, now) : [];
   const important: AdviceLine[] = sleepLines.filter((item) => item.actionable)
@@ -247,7 +248,7 @@ export function dailyHealthAdvice({ rows, profile, nights, day, today, now, step
   if (other) important.push(other);
   if (nutritionLine) important.push(nutritionLine);
   if (currentDay || (pastDay && loaded)) {
-    const mainDays = new Set(loadedWork.filter((workout) => trainingRole(workout) === "main").map(({ day }) => day));
+    const mainDays = new Set(sessions.main.filter((workout) => loadedWork.includes(workout)).map(({ day }) => day));
     const streak = precedingMainStreak(mainDays, mainDays.has(day) ? shiftDay(day, 1) : day);
     if (streak >= 3) {
       important.push({ category: "recovery", code: "strength-recovery", score: 83,
