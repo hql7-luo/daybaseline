@@ -1,11 +1,11 @@
-import { analyticsRows } from "./analytics.ts";
-import { isDay, shiftDay, weekStart } from "./dates.ts";
+import { shiftDay, weekStart } from "./dates.ts";
 import type { Language } from "./locale.ts";
-import { trainingRole } from "./training-load.ts";
+import { TRAINING_TYPES } from "./calendar-training.ts";
+import { classifiedWorkouts, type TrainingType } from "./training-cycle.ts";
 import { MUSCLES, workoutMuscles, type LogRow, type Muscle } from "./model.ts";
 
-type StrengthDuration = { muscles: Muscle[]; accessory: boolean; minutes: number | null };
-const durationBucket = (day: string) => ({ day, minutes: [0, 0, 0], timed: 0, untimed: 0, strength: [] as StrengthDuration[] });
+type StrengthDuration = { muscles: Muscle[]; type: TrainingType; minutes: number | null };
+const durationBucket = (day: string) => ({ day, minutes: TRAINING_TYPES.map(() => 0), timed: 0, untimed: 0, strength: [] as StrengthDuration[] });
 
 // Keep recorded durations in minutes and format only the displayed values.
 export function formatWorkoutDuration(minutes: number, language: Language, compact = false) {
@@ -25,10 +25,10 @@ export function workoutDurationTicks(peak: number) {
 }
 
 // Accumulate the selected Monday–Sunday week alongside the existing weekly totals.
-export function workoutAnalytics(rows: LogRow<"workout">[], today: string, muscleRange: "week" | 7 | 30, dailyStart = weekStart(today)) {
+export function workoutAnalytics(rows: LogRow<"workout">[], today: string, muscleRange: "week" | 7 | 30, dailyStart = weekStart(today),
+  classified = classifiedWorkouts(rows, today)) {
   const start = weekStart(today);
-  const workouts = analyticsRows(rows)
-    .map(({ payload }) => payload).filter((workout) => isDay(workout.day) && workout.day <= today);
+  const workouts = classified.map(({ row }) => row.payload);
   const countDays = (from: string) => new Set(workouts.filter(({ day }) => day >= from).map(({ day }) => day)).size;
   const buckets = Array.from({ length: 8 }, (_, i) => durationBucket(shiftDay(start, (i - 7) * 7)));
   const days = Array.from({ length: 7 }, (_, i) => durationBucket(shiftDay(dailyStart, i)));
@@ -36,24 +36,24 @@ export function workoutAnalytics(rows: LogRow<"workout">[], today: string, muscl
   const byDay = new Map(days.map((bucket) => [bucket.day, bucket]));
   const from = muscleRange === "week" ? start : shiftDay(today, 1 - muscleRange);
   const muscleDates = new Map(MUSCLES.map((muscle) => [muscle, new Set<string>()]));
-  for (const workout of workouts) {
+  for (const { row: { payload: workout }, type } of classified) {
     if (workout.kind === "strength" && workout.day >= from) {
       for (const muscle of workoutMuscles(workout)) muscleDates.get(muscle)?.add(workout.day);
     }
-    const kind = workout.kind === "strength" ? 0 : workout.kind === "basketball" ? 1 : 2;
+    const seriesIndex = TRAINING_TYPES.indexOf(type);
     const minutes = workout.minutes;
     const timed = minutes !== null && Number.isFinite(minutes) && minutes >= 0;
     const daily = byDay.get(workout.day);
-    if (kind === 0 && daily) {
+    if (workout.kind === "strength" && daily) {
       const muscles = MUSCLES.filter((muscle) => workoutMuscles(workout).includes(muscle));
-      daily.strength.push({ muscles, accessory: trainingRole(workout) === "accessory", minutes: timed ? minutes : null });
+      daily.strength.push({ muscles, type, minutes: timed ? minutes : null });
     }
     for (const bucket of [byWeek.get(weekStart(workout.day)), daily]) {
       if (!bucket) continue;
       if (!timed) {
         bucket.untimed++;
       } else {
-        bucket.minutes[kind] += minutes;
+        bucket.minutes[seriesIndex] += minutes;
         bucket.timed++;
       }
     }

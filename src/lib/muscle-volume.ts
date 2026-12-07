@@ -1,5 +1,5 @@
 import { shiftDay } from "./dates.ts";
-import { isRir, MUSCLES, workoutMuscles, type LogRow, type StrengthHistoryLink } from "./model.ts";
+import { isRir, MUSCLES, recordedExerciseMuscle, workoutMuscles, type LogRow, type StrengthHistoryLink } from "./model.ts";
 import { progressionTrend, strengthEntries, strengthHistorySetup, workingSets, workoutStrength, type StrengthEntry } from "./strength.ts";
 import { trainingRole } from "./training-load.ts";
 
@@ -38,7 +38,7 @@ export function muscleVolume(rows: LogRow<"workout">[], today: string, days: 7 |
       const trainingDates = new Set<string>();
       for (const { payload } of logs) {
         const moves = workoutStrength(payload);
-        const direct = moves.filter((move) => move.muscle === muscle);
+        const direct = moves.filter((move) => recordedExerciseMuscle(move) === muscle);
         const sets = direct.flatMap((move) => workingSets(move));
         const sessionOnly = !moves.length && workoutMuscles(payload).includes(muscle);
         if (sets.length || sessionOnly) trainingDates.add(payload.day);
@@ -67,6 +67,6 @@ export function muscleVolume(rows: LogRow<"workout">[], today: string, days: 7 |
       summarize(current.filter(({ payload }) => payload.day < shiftDay(today, -14))).work <= baseline * .3 &&
       summarize(current.filter(({ payload }) => payload.day >= shiftDay(today, -14))).work <= baseline * .3;
     return { muscle, ...recent, baseline, priorFrequency, increased, stayedLower,
-      declining: declining.filter((group) => group[0].move.muscle === muscle).map((group) => group[0].move.name) };
+      declining: declining.filter((group) => recordedExerciseMuscle(group[0].move) === muscle).map((group) => group[0].move.name) };
   });
 }

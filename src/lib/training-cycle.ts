@@ -6,7 +6,7 @@ import { deficitGoal } from "./energy.ts";
 import { MUSCLES, recordsOf, workoutMuscles, type LogRow, type Muscle, type Profile, type Row, type Workout } from "./model.ts";
 import type { Night } from "./sleep.ts";
 import { progressionTrend, sessionVolume, strengthEntries, strengthHistorySetup, workingSets, type StrengthEntry } from "./strength.ts";
-import { hasRecoveryLoad, precedingMainStreak, trainingRole, trainingSessions } from "./training-load.ts";
+import { explicitRotationExtra, hasRecoveryLoad, precedingMainStreak, trainingRole, trainingSessions } from "./training-load.ts";
 
 export const TRAINING_CYCLE_ORDER = ["chest", "back", "shoulders", "legs", "extra"] as const;
 export const DEFAULT_EXTRA_MUSCLES: Muscle[] = ["arms", "core"];
@@ -113,9 +113,10 @@ function replayCycle(workouts: LogRow<"workout">[], day: string, settings: Train
   const extraMuscles = settings.extraMuscles ?? DEFAULT_EXTRA_MUSCLES;
   const progress = new Map<TrainingCycleSlot, SlotProgress>();
   const countedToday = new Set<TrainingCycleSlot>();
+  const extraWorkoutIds = new Set<string>();
   const pendingSlot = () => order.find((slot) => !progress.has(slot));
-  const exercises = workouts.filter(({ payload }) => trainingRole(payload) === "main").map(({ payload }) => ({
-    day: payload.day, time: timeOf(payload.time), kind: "workout" as const, payload,
+  const exercises = workouts.filter(({ payload }) => trainingRole(payload) === "main").map(({ id, payload }) => ({
+    day: payload.day, time: timeOf(payload.time), kind: "workout" as const, id, payload,
   }));
   const actions = (settings.actions ?? []).filter((action) => action.day <= day);
   const events = [...exercises, ...actions].sort((a, b) => a.day.localeCompare(b.day) || a.time - b.time);
@@ -140,13 +141,20 @@ function replayCycle(workouts: LogRow<"workout">[], day: string, settings: Train
     const muscles = workoutMuscles(event.payload);
     const main = coreSlots.filter((slot) => muscles.includes(slot));
     const freshMain = main.filter((slot) => !countedToday.has(slot));
-    const hasExtra = extraMuscles.some((muscle) => muscles.includes(muscle)) && !countedToday.has("extra");
+    const matchesExtra = extraMuscles.some((muscle) => muscles.includes(muscle));
+    const hasExtra = matchesExtra && !countedToday.has("extra");
     const pending = pendingSlot();
     // When the extra is due, a dedicated workout for it takes that slot only.
     const dueExtra = pending === "extra" || (!pending && order[0] === "extra");
-    const dedicatedExtra = hasExtra && (main.length === 0 ||
+    const explicitExtra = explicitRotationExtra(event.payload);
+    if (explicitExtra && !hasExtra) {
+      if (matchesExtra) extraWorkoutIds.add(event.id);
+      continue;
+    }
+    const dedicatedExtra = hasExtra && (explicitExtra || main.length === 0 ||
       (dueExtra && main.every((slot) => extraMuscles.includes(slot) && progress.has(slot))));
     if (!freshMain.length && !dedicatedExtra) continue;
+    if (dedicatedExtra) extraWorkoutIds.add(event.id);
     if (!pending || (freshMain.length && !dedicatedExtra && coreSlots.every((slot) => progress.has(slot)))) progress.clear();
     // Keep the selected day's actual extra work even if a later event changes the round.
     if (event.day === day) {
@@ -164,7 +172,7 @@ function replayCycle(workouts: LogRow<"workout">[], day: string, settings: Train
     order, extraMuscles, extraLabel: settings.extraLabel,
     slots: order.map((slot) => ({ slot, progress: progress.get(slot) })),
     next: pendingSlot() ?? order[0], roundComplete: pendingSlot() === undefined,
-    extraOnlyOnDay: extraCompletedOnDay && !mainCompletedOnDay,
+    extraOnlyOnDay: extraCompletedOnDay && !mainCompletedOnDay, extraWorkoutIds,
   };
 }
 
@@ -173,6 +181,22 @@ export type TrainingCycle = ReturnType<typeof replayCycle>;
 export function trainingCycle(rows: Row[], day: string, settings?: TrainingCycleSettings) {
   const source = trainingSource(rows);
   return { ...replayCycle(datedWorkouts(source.rows, day), day, normalizeTrainingCycleSettings(settings) ?? {}), example: source.example };
+}
+
+export type TrainingType = "main" | "small" | "extra" | "basketball" | "cardio";
+export type ClassifiedWorkout = { row: LogRow<"workout">; type: TrainingType };
+
+// Use the same replay for the calendar and chart, including extras in earlier rounds.
+export function classifiedWorkouts(rows: Row[], through: string, settings?: TrainingCycleSettings): ClassifiedWorkout[] {
+  const source = trainingSource(rows);
+  const workouts = datedWorkouts(source.rows, through);
+  const { extraWorkoutIds } = replayCycle(workouts, through, normalizeTrainingCycleSettings(settings) ?? {});
+  return workouts.map((row) => {
+    const { payload } = row;
+    const type = payload.kind === "basketball" ? "basketball" : payload.kind !== "strength" ? "cardio"
+      : extraWorkoutIds.has(row.id) ? "extra" : trainingRole(payload) === "accessory" ? "small" : "main";
+    return { row, type };
+  });
 }
 
 // Compare only the same exercise and setup, using separate training dates.

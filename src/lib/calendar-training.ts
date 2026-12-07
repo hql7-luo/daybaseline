@@ -1,64 +1,48 @@
-import { MUSCLES, MUSCLE_LABELS, WORKOUT_KINDS, workoutMuscles, type Workout, type Muscle } from "./model.ts";
-import type { Language } from "./locale.ts";
+import { MUSCLES, MUSCLE_LABELS, WORKOUT_LABELS, workoutMuscles, type Muscle, type Workout } from "./model.ts";
+import { translate, type Language } from "./locale.ts";
+import type { ClassifiedWorkout, TrainingType } from "./training-cycle.ts";
 
-const activities = {
-  zh: { strength: "力量", basketball: "篮球", running: "跑步", incline: "爬坡", cycling: "骑车", walking: "步行", treadmill: "跑步机", other: "有氧" },
-  en: { strength: "Strength", basketball: "Basketball", running: "Run", incline: "Incline", cycling: "Bike", walking: "Walk", treadmill: "Treadmill", other: "Cardio" },
+export const TRAINING_TYPES = ["main", "small", "extra", "basketball", "cardio"] as const;
+export const TRAINING_TYPE_LABELS = {
+  zh: { main: "主要训练", small: "小练", extra: "加练", basketball: "篮球", cardio: "其他有氧" },
+  en: { main: "Main strength", small: "Short strength", extra: "Extra strength", basketball: "Basketball", cardio: "Other cardio" },
 };
-const shortEnglish = { strength: "Lift", basketball: "Bball", running: "Run", incline: "Incl.", cycling: "Bike", walking: "Walk", treadmill: "Tread.", other: "Cardio" };
-const englishMuscles = { chest: "Chest", back: "Back", shoulders: "Shoulders", legs: "Legs", arms: "Arms", core: "Core" };
-const explicitExtra = /^\s*(?:加练|extra(?: (?:strength|workout|session))?)(?=$|[\s()（）:：])/i;
+export type TrainingTag = { type: TrainingType; label: string };
 
-// Use only the recorded types and muscle fields. An explicitly tagged extra session can name its recorded groups.
-export function calendarWorkoutSummary(rows: Workout[], language: Language) {
-  const regular = new Set<Muscle>();
-  const extra = new Set<Muscle>();
-  const custom = new Map<string, string>();
-  const kinds = new Set<Workout["kind"]>();
-  let addedExtra = false;
+export function trainingGroupLabel(groups: Muscle[], type: TrainingType, language: Language) {
+  const en = language === "en";
+  const names = groups.map((muscle) => translate(language, MUSCLE_LABELS[muscle]));
+  const muscles = names.join(type === "extra" ? (en ? ", " : "、") : (en ? " + " : "＋"));
+  if (type === "main") return muscles || (en ? "Strength" : "力量训练");
+  const label = TRAINING_TYPE_LABELS[language][type];
+  return muscles ? (en ? `${label} · ${muscles}` : label + muscles) : label;
+}
 
-  for (const row of rows) {
-    if (row.kind === "strength") {
-      const groups = workoutMuscles(row);
-      if (explicitExtra.test(row.note)) {
-        addedExtra = true;
-        for (const group of groups) extra.add(group);
-      } else {
-        kinds.add(row.kind);
-        for (const group of groups) regular.add(group);
+// Summarize each type once while keeping every recorded muscle and activity.
+export function calendarWorkoutSummary(entries: ClassifiedWorkout[], language: Language) {
+  const tags: TrainingTag[] = [];
+  for (const type of TRAINING_TYPES) {
+    const sessions = entries.filter((entry) => entry.type === type).map(({ row }) => row.payload);
+    if (!sessions.length) continue;
+    if (type === "basketball") {
+      tags.push({ type, label: TRAINING_TYPE_LABELS[language].basketball });
+    } else if (type === "cardio") {
+      const activities = new Map<string, string>();
+      for (const workout of sessions) {
+        const name = workout.activityName?.trim();
+        const label = workout.kind === "other" && name ? name : translate(language, WORKOUT_LABELS[workout.kind]);
+        const key = label.toLowerCase();
+        if (!activities.has(key)) activities.set(key, label);
       }
-    } else if (row.kind === "other" && row.activityName?.trim()) {
-      const name = row.activityName.trim().replace(/\s+/g, " ");
-      const key = name.toLowerCase();
-      const known = WORKOUT_KINDS.find((kind) => kind !== "strength" &&
-        [activities.zh[kind], activities.en[kind], kind].some((label) => label.toLowerCase() === key));
-      if (known) kinds.add(known);
-      else if (!custom.has(key)) custom.set(key, name);
+      for (const label of activities.values()) tags.push({ type, label });
     } else {
-      kinds.add(row.kind);
+      const recorded = new Set(sessions.flatMap(workoutMuscles));
+      tags.push({ type, label: trainingGroupLabel(MUSCLES.filter((muscle) => recorded.has(muscle)), type, language) });
     }
   }
-
-  const muscles = language === "zh" ? MUSCLE_LABELS : englishMuscles;
-  const groupName = (group: Muscle, compact: boolean) => language === "en" && compact && group === "shoulders" ? "Shldr" : muscles[group];
-  const names = (compact: boolean) => {
-    const labels = MUSCLES.filter((group) => regular.has(group) && !extra.has(group)).map((group) => groupName(group, compact));
-    const extraLabels = MUSCLES.filter((group) => extra.has(group)).map((group) => groupName(group, compact));
-    if (addedExtra) {
-      const tag = language === "zh" ? "加练" : "Extra";
-      const groups = extraLabels.join("+");
-      labels.push(groups ? language === "zh" ? `加练（${groups}）` : `Extra (${groups})` : tag);
-    }
-    const strings = compact && language === "en" ? shortEnglish : activities[language];
-    if (!regular.size && kinds.has("strength")) labels.push(strings.strength);
-    for (const kind of WORKOUT_KINDS) if (kind !== "strength" && kinds.has(kind)) labels.push(strings[kind]);
-    return [...labels, ...custom.values()].join(" + ");
-  };
-
-  const minutes = rows.flatMap((row) => row.minutes === null ? [] : [row.minutes]);
-  return {
-    full: names(false), compact: names(true),
-    minutes: minutes.length ? minutes.reduce((total, count) => total + count, 0) : null,
-    incomplete: minutes.length < rows.length,
-  };
+  const minutes = entries.map(({ row }) => row.payload).filter((workout): workout is Workout & { minutes: number } =>
+    workout.minutes !== null && Number.isFinite(workout.minutes) && workout.minutes >= 0);
+  return { tags, full: tags.map(({ label }) => label).join(language === "en" ? " + " : "＋"),
+    minutes: minutes.length ? minutes.reduce((total, workout) => total + workout.minutes, 0) : null,
+    incomplete: minutes.length < entries.length };
 }

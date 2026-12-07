@@ -152,10 +152,23 @@ export type Workout = {
 export type WorkoutPreset = Pick<Workout, "kind" | "exercises" | "strengthDetails" | "muscles" | "minutes" | "note"> &
   Omit<WorkoutMeasurements, "deviceCalories" | "activeCaloriesOverride"> & { name: string };
 
+// Interpret the primary muscle of logged pull-ups without changing the original move.
+const pullUpName = /引体向上|\b(?:pull|chin)[ -]?ups?\b/i;
+export function recordedExerciseMuscle(move: { name: string; muscle: Muscle }): Muscle {
+  return pullUpName.test(move.name) ? "back" : move.muscle;
+}
+
 // A workout can name the muscle group before its exercise details are known.
 export function workoutMuscles(workout: Workout): Muscle[] {
-  return [...new Set([...(workout.muscles ?? []), ...workout.exercises.map(({ muscle }) => muscle),
-    ...(workout.kind === "strength" ? (workout.strengthDetails ?? []).map(({ muscle }) => muscle) : [])])];
+  const moves = [...(workout.exercises ?? []), ...(workout.kind === "strength" ? workout.strengthDetails ?? [] : [])];
+  const listed = workout.muscles ?? [];
+  const onlyPullUps = moves.length ? moves.every(({ name }) => pullUpName.test(name))
+    : /^(?:自重|负重)?引体向上|^(?:weighted |bodyweight )?(?:pull|chin)[ -]?ups?\b/i.test(workout.note?.trim() ?? "")
+      && listed.every((muscle) => muscle === "back" || muscle === "arms")
+      && !/[+＋、]|二头|三头|弯举|curls?\b|triceps\b|biceps\b/i.test(workout.note);
+  const primary = onlyPullUps ? [...listed.filter((muscle) => muscle !== "arms"), "back" as const] : listed;
+  const actual = new Set([...primary, ...moves.map(recordedExerciseMuscle)]);
+  return MUSCLES.filter((muscle) => actual.has(muscle));
 }
 
 export type CalibrationWindow = 14 | 30;
