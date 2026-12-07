@@ -514,13 +514,13 @@ html[lang="en"] .food-tabs button { min-width: 0; padding-inline: 4px; white-spa
 .training-week-legend { display: flex; flex-wrap: wrap; gap: 5px 12px; margin-top: 9px; list-style: none; }
 .training-week-legend li { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: 999px; background: var(--week-card); }
 .training-week-legend li::before { content: ""; width: .45rem; height: .45rem; border-radius: 50%; background: var(--tag-color); }
-/* Use the approved bright palette within the training week. */
-:is(.training-dates, .training-week-legend) {
+/* Share the training palette between the week and its daily details. */
+:is(.training-dates, .training-week-legend, .training-day-records) {
   --week-blue-card: #e2eeff;
-  --week-blue-badge: #2767d7;
-  --week-blue-text: #fff;
+  --week-blue-badge: #c9ddf8;
+  --week-blue-text: #19497e;
   --week-light-card: #eaf6ff;
-  --week-light-badge: #c9e5ff;
+  --week-light-badge: #d9edff;
   --week-light-text: #16487f;
   --week-orange-card: #fff3e2;
   --week-orange-badge: #ffe7c8;
@@ -529,10 +529,10 @@ html[lang="en"] .food-tabs button { min-width: 0; padding-inline: 4px; white-spa
   --week-green-badge: #cbf1dc;
   --week-green-text: #125739;
 }
-:root[data-theme="dark"] :is(.training-dates, .training-week-legend) {
+:root[data-theme="dark"] :is(.training-dates, .training-week-legend, .training-day-records) {
   --week-blue-card: #213555;
-  --week-blue-badge: #629eff;
-  --week-blue-text: #102448;
+  --week-blue-badge: #405b83;
+  --week-blue-text: #e4eeff;
   --week-light-card: #233943;
   --week-light-badge: #3b5870;
   --week-light-text: #e0f1ff;
@@ -571,7 +571,7 @@ html[lang="en"] .food-tabs button { min-width: 0; padding-inline: 4px; white-spa
 .training-dates .training-week-day[aria-pressed="true"]:not([data-training-type]) { background: var(--tint); }
 .training-dates .training-week-day > .training-tag {
   display: flex; align-items: center; justify-content: center; gap: 3px;
-  width: 100%; padding: 3px 2px; border-radius: 999px;
+  width: 100%; padding: 3px 2px; border-radius: 6px;
   background: var(--week-badge); color: var(--week-badge-ink);
 }
 .training-dates .training-week-day > strong + .training-tag { margin-top: 3px; }
@@ -582,6 +582,9 @@ html[lang="en"] .food-tabs button { min-width: 0; padding-inline: 4px; white-spa
 }
 .training-day-records { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
 .training-day-records h3 { font-size: .94rem; font-weight: 700; }
+.training-day-records .tile-icon[data-workout-kind] { background: var(--week-green-card); color: var(--week-green-text); }
+.training-day-records .tile-icon[data-workout-kind="strength"] { background: var(--week-blue-card); color: var(--week-blue-text); }
+.training-day-records .tile-icon[data-workout-kind="basketball"] { background: var(--week-orange-card); color: var(--week-orange-text); }
 .training-stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 11px; margin-bottom: 15px; }
 .training-stats div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .training-stats div > span, .training-stats small { color: var(--muted); font-size: .8125rem; }
