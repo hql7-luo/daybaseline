@@ -177,7 +177,7 @@ export function WorkoutList({ rows, onEdit, onDelete, showDetails = false, showS
     const energy = energyWeight === undefined ? null : estimateWorkoutEnergy(workout, energyWeight);
     return <div className="workout-entry" key={row.id}>
       <div className="workout-line">
-        <span className="tile-icon ink-lime"><Icon name={workout.kind === "strength" ? "lift" : workout.kind === "basketball" ? "ball" : "pulse"} size={18}/></span>
+        <span className="tile-icon ink-lime" data-workout-kind={workout.kind}><Icon name={workout.kind === "strength" ? "lift" : workout.kind === "basketball" ? "ball" : "pulse"} size={18}/></span>
         {onEdit ? <button type="button" className="log-name" onClick={() => onEdit(row)} aria-label={t`编辑 ${title}`}>
           {description}
         </button> : <div className="log-name">{description}</div>}
