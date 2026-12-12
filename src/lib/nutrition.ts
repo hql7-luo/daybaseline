@@ -26,6 +26,16 @@ export function round(value: number, places = 1) {
 export const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 export const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
+// Standard tolerance for advice on profiles without a personal reference band.
+export function proteinAdviceFloor(target: number) {
+  return target * .95;
+}
+
+// Express what the remainder could buy if it were entirely allocated to carbohydrates.
+export function remainingCaloriesAsCarbs(budget: number | null, logged: number | null) {
+  return budget === null || logged === null ? null : Math.max(0, budget - logged) / 4;
+}
+
 const WEIGHT_UNITS: Record<string, number> = { g: 1, kg: 1000, oz: 28.349523125, lb: 453.59237 };
 export function weightInGrams(amount: number, unit: string) {
   return Object.hasOwn(WEIGHT_UNITS, unit) ? amount * WEIGHT_UNITS[unit] : null;

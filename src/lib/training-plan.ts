@@ -1,6 +1,6 @@
 import { analyticsRows } from "./analytics.ts";
 import { shiftDay } from "./dates.ts";
-import { linkedExerciseId, progressionTrend, setKg, strengthEntries, strengthHistorySetup, workingSets, workoutStrength } from "./strength.ts";
+import { hasRecordedReps, linkedExerciseId, progressionTrend, setKg, strengthEntries, strengthHistorySetup, workingSets, workoutStrength } from "./strength.ts";
 import { recordsOf, type Profile, type Row, type StrengthFavorite, type StrengthMove } from "./model.ts";
 import type { TrainingAdvice } from "./training-cycle.ts";
 
@@ -30,11 +30,11 @@ export function trainingPlan(rows: Row[], profile: Profile, day: string, advice:
     if (matches.has(key) || (!setup && !templates.includes(candidate))) continue;
     matches.add(key);
     const similar = setup ? recent.filter(({ move }) => move.exerciseId === exerciseId && strengthHistorySetup(move) === setup &&
-      workingSets(move).some((set) => move.mode === "bodyweight" || setKg(move, set) !== null)) : [];
+      workingSets(move).some((set) => hasRecordedReps(set) && (move.mode === "bodyweight" || setKg(move, set) !== null))) : [];
     const previous = similar[0];
     const trend = progressionTrend(similar);
     const planned = previous?.move ?? candidate;
-    const sets = setup ? workingSets(planned).slice(0, 8) : [];
+    const sets = setup ? workingSets(planned).filter(hasRecordedReps).slice(0, 8) : [];
     const lighter = reduced || trend.status === "declining";
     const remaining = sets.flatMap(({ rir }) => rir === undefined ? [] : [rir]);
     const canIncrease = !lighter && trend.status === "improving" && !["bodyweight", "assisted", "other"].includes(planned.mode)

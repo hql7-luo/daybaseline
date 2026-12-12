@@ -168,7 +168,7 @@ function Tracker() {
   const viewedDay = recordDay ?? today;
   const sleep = useSleep(auth, today, (page === "progress" || page === "training" || page === "food") ? today : viewedDay, page === "today" || page === "sleep" || page === "progress" || page === "training" || page === "food", page === "sleep" && sleepRange === 90 ? 90 : 30);
   const historicalOverview = page === "today" && viewedDay !== today;
-  const pageTitle = historicalOverview ? t`${compactDay(viewedDay, language)} 总览` : page === "sleep" && language === "en" ? "Sleep" : t(nav.find(({ id }) => id === page)!.title);
+  const pageTitle = historicalOverview ? t`${dateTitle(viewedDay, language).replace("星期", " 周")} 总览` : page === "sleep" && language === "en" ? "Sleep" : t(nav.find(({ id }) => id === page)!.title);
   const selectDay = (day: string) => setRecordDay(day);
 
   // Step through calendar days and resume the live overview on today's date.
@@ -492,7 +492,7 @@ function Tracker() {
       {!store.ready ? <div className="card loading-card" role="status">{t(store.problem || "正在载入记录…")}</div> : <>
         {page === "sleep" && <SleepPage saveSegments={(payload) => saveRecords([{ kind: "sleep_segments", id: payload.day, payload }])} windowDays={sleepRange} setWindowDays={setSleepRange} steps={steps} view={sleep} rows={store.rows} profile={profile} day={viewedDay} today={today} select={selectDay}/>}
         {page === "today" && <Dashboard today={today} profile={profile} dayStats={dayStats} stepHistory={stepHistory} correctSteps={correctSteps}
-          records={store.rows} foods={foods} workouts={workouts} weights={weights} nights={sleep.nights} sleepCurrent={sleep.status === "ready" || sleep.status === "demo"}
+          records={store.rows} foods={foods} workouts={workouts} nights={sleep.nights} sleepCurrent={sleep.status === "ready" || sleep.status === "demo"}
           accountScope={session?.user.id ?? "guest"} confirmYesterday={(day) => markFoodComplete(day, true)} openDay={selectDay}
           overviewHealth={<SleepOverview now={now} steps={steps} view={sleep} rows={store.rows} profile={profile} day={viewedDay} today={today}
             saveTrainingCycle={saveTrainingCycle}/>}

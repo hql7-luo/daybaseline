@@ -32,6 +32,9 @@ export function SleepScoreBasis({ score, en }: { score: SleepScore; en: boolean 
     <dl className="sleep-vitals">{score.components.map(({ dimension, points, max }) => <div key={dimension}>
       <dt>{labels[dimension]}</dt><dd>{points ?? (en ? "Unknown" : "未知")} / {max}</dd>
     </div>)}</dl>
+    {score.duration_shortfall_minutes !== null && score.duration_shortfall_minutes > 0 && <p className="fine">{en
+      ? `Duration used for scoring was ${Math.round(score.duration_shortfall_minutes)} min below the goal.`
+      : `计入评分的睡眠时长比目标少 ${Math.round(score.duration_shortfall_minutes)} 分钟。`}</p>}
     {score.continuity_source && <p className="fine">{en ? "Continuity data" : "连续性依据"} · {continuity[score.continuity_source]}</p>}
     {score.supplement_credit_minutes > 0 && <p className="fine">{en
       ? `An additional ${Math.round(score.supplement_credit_minutes)} min counted toward duration.`

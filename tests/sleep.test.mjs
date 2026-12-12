@@ -11,8 +11,8 @@ test("sleep charts preserve missing nights and compute bedtime correctly across 
   const trend = sleepTrend(nights, "2026-01-12", 7);
   assert.equal(trend.count, 2);
   assert.equal(trend.average, 430);
-  assert.deepEqual(trend.bedtime, { typical: "23:55", spread: 30 });
-  assert.deepEqual(trend.wake, { typical: "07:25", spread: 30 });
+  assert.deepEqual(trend.bedtime, { typical: "23:55", median: "23:55", spread: 30 });
+  assert.deepEqual(trend.wake, { typical: "07:25", median: "07:25", spread: 30 });
   assert.equal(trend.slots.at(-2).night, undefined);
   assert.equal(sleepTrend(nights, "2026-01-09", 7).average, null);
 });

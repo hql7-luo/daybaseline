@@ -100,22 +100,27 @@ const night = (offset, patch = {}) => {
     observed_at: date + "T19:00:00Z", ...patch };
 };
 
-test("sleep timing combines available 3/7/30 windows and only advances gradually", () => {
-  const nights = Array.from({ length: 18 }, (_, offset) => night(offset));
+test("sleep timing uses the seven-night median and stays within the 30-minute advance", () => {
+  const unusualDay = shiftDay(day, -3);
+  const nights = Array.from({ length: 18 }, (_, offset) => offset === 3 ? night(offset, {
+    start_at: unusualDay + "T08:00:00Z", end_at: unusualDay + "T14:45:00Z",
+  }) : night(offset));
   const quality = sleepQuality(nights, profile, [], day);
-  const plan = sleepSchedule(quality, true, evening);
-  assert.deepEqual(plan.windows.map(({ days }) => days), [3, 7, 30]);
+  const plan = sleepSchedule(quality, evening);
+  assert.deepEqual(plan.windows.map(({ days }) => days), [7]);
   assert.equal(plan.usual_onset, "03:00");
   assert.equal(plan.usual_wake, "09:45");
-  assert.equal(plan.advance_minutes, 45);
-  assert.equal(plan.prepare, "01:30");
-  assert.equal(plan.in_bed, "01:45");
-  assert.equal(plan.asleep_from, "02:00");
-  assert.equal(plan.asleep_until, "02:30");
-  assert.equal(sleepSchedule(sleepQuality([nights[0]], profile, [], day), true, evening), null);
-  const afterMidnight = sleepSchedule(quality, true, new Date(day + "T10:30:00Z"));
+  assert.equal(plan.advance_minutes, 30);
+  assert.equal(plan.prepare, "02:00");
+  assert.equal(plan.in_bed, "02:15");
+  assert.equal(plan.asleep_from, "02:30");
+  assert.equal(plan.asleep_until, "03:00");
+  assert.equal(sleepSchedule(sleepQuality([nights[0]], profile, [], day), evening), null);
+  const afterMidnight = sleepSchedule(quality, new Date(day + "T10:30:00Z"));
   assert.ok(afterMidnight.prepare >= "02:30");
   assert.match(sleepGuidance(quality, true, evening)[0].action_zh, /尝试入睡/);
+  assert.equal(quality.score.duration_shortfall_minutes, 60);
+  assert.notEqual(quality.score.rating, "good");
 });
 
 test("stage-only changes stay in evidence and priorities are capped at three", () => {

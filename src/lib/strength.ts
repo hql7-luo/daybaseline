@@ -21,15 +21,17 @@ export function toKg(weight: number, unit: WeightUnit) {
   return unit === "lb" ? weight * LB_IN_KG : weight;
 }
 
-export function dualWeight(weight: number | null, unit: WeightUnit) {
+export function dualWeight(weight: number | null, unit: WeightUnit | null) {
   if (weight === null) return "—";
-  const converted = unit === "lb" ? toKg(weight, unit) : weight / LB_IN_KG;
-  return `${weight} ${unit} (${prettyWeight.format(converted)} ${unit === "lb" ? "kg" : "lb"})`;
+  if (unit === null) return String(weight);
+  const pounds = unit === "lb" ? weight : prettyWeight.format(weight / LB_IN_KG);
+  const kilos = unit === "kg" ? weight : prettyWeight.format(toKg(weight, unit));
+  return `${pounds} lb (${kilos} kg)`;
 }
 
 // Normalize comparing values without altering any historical input.
 export function setKg(move: StrengthDefinition, set: StrengthSet): number | null {
-  if (set.weight === null || !Number.isFinite(set.weight) || set.weight < 0
+  if (set.weight === null || set.unit === null || !Number.isFinite(set.weight) || set.weight < 0
     || move.mode === "bodyweight" || move.mode === "unknown") return null;
   const kg = toKg(set.weight, set.unit);
   if (move.mode !== "plates") return kg;
@@ -141,16 +143,20 @@ export function sessionVolume(move: StrengthMove): number | null {
   let volume = 0;
   for (const set of sets) {
     const kg = setKg(move, set);
-    if (kg === null) return null;
+    if (kg === null || set.reps === null) return null;
     volume += kg * multiplier * set.reps;
   }
   return sets.length ? volume : null;
 }
 
-export type PerformanceSet = { set: StrengthSet; kg: number | null };
+export type ObservedRepSet = StrengthSet & { reps: number };
+export const hasRecordedReps = (set: StrengthSet): set is ObservedRepSet =>
+  typeof set.reps === "number" && Number.isInteger(set.reps) && set.reps > 0;
+
+export type PerformanceSet = { set: ObservedRepSet; kg: number | null };
 
 export function topSet(move: StrengthMove): PerformanceSet | null {
-  const sets = workingSets(move).map((set) => ({ set, kg: setKg(move, set) }));
+  const sets = workingSets(move).filter(hasRecordedReps).map((set) => ({ set, kg: setKg(move, set) }));
   if (move.mode === "bodyweight") return sets.sort((a, b) => b.set.reps - a.set.reps)[0] ?? null;
   const sign = move.mode === "assisted" ? -1 : 1;
   return sets.filter((entry) => entry.kg !== null)
@@ -175,11 +181,11 @@ export function compareStrength(now: StrengthMove, before: StrengthMove): Streng
     const b = topSet(before);
     return a && b ? difference(a.set.reps - b.set.reps, "reps") : incomparable;
   }
-  const a = workingSets(now).flatMap((set) => {
+  const a = workingSets(now).filter(hasRecordedReps).flatMap((set) => {
     const kg = setKg(now, set);
     return kg === null ? [] : [{ kg, reps: set.reps }];
   });
-  const b = workingSets(before).flatMap((set) => {
+  const b = workingSets(before).filter(hasRecordedReps).flatMap((set) => {
     const kg = setKg(before, set);
     return kg === null ? [] : [{ kg, reps: set.reps }];
   });
@@ -223,7 +229,8 @@ export function compareWorkingPerformance(move: StrengthMove, previous: Strength
   if (comparison.direction === "unknown") return incomparable;
   const currentSets = workingSets(move);
   const priorSets = workingSets(previous);
-  if (!currentSets.length || currentSets.length !== priorSets.length) return incomparable;
+  if (!currentSets.length || currentSets.length !== priorSets.length
+    || !currentSets.every(hasRecordedReps) || !priorSets.every(hasRecordedReps)) return incomparable;
   const matchingLoads = currentSets.every((set, index) => {
     if (move.mode === "bodyweight") return true;
     const current = setKg(move, set);
@@ -243,6 +250,7 @@ export function compareWorkingPerformance(move: StrengthMove, previous: Strength
   let allEffortsKnown = true;
   for (const [index, set] of currentSets.entries()) {
     const before = priorSets[index];
+    if (!hasRecordedReps(set) || !hasRecordedReps(before)) return incomparable;
     reps += set.reps - before.reps;
     if (!isRir(set.rir) || !isRir(before.rir)) {
       allEffortsKnown = false;

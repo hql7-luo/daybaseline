@@ -9,6 +9,7 @@ import type { CalibrationWindow, Profile, Row } from "../lib/model";
 import { DEMO_EDITION } from "../lib/public-config";
 import { sampleCalibrationRows } from "../lib/sample";
 import { number, whole } from "../lib/nutrition";
+import { weightTrendLabel } from "../lib/weight-trend";
 import { useLanguage } from "./language";
 import { Button, CardHead, ErrorText, Modal } from "./ui";
 
@@ -23,7 +24,7 @@ const copyByLanguage = {
     weight: "称重需分布在前后两半，并覆盖大部分时间范围。",
     workouts: "请补齐已完成训练的时长或确认额外消耗。",
     invalid: "当前记录无法估出有效消耗，请核对摄入和体重。",
-    method: "校准以完整日平均摄入和 14 或 30 天的体重趋势估算总消耗，再扣除日均训练额外消耗，得到日常消耗基准。两周均重变化比较相邻的两个 7 天均值。",
+    method: "校准以完整日平均摄入和 14 或 30 天的体重趋势估算总消耗，再扣除日均训练额外消耗，得到日常消耗基准。",
     review: "查看校准建议", confirm: "确认应用校准", applied: "已应用此估算",
     effective: "新基准从今天起用于估算消耗和建议摄入。",
   },
@@ -35,7 +36,7 @@ const copyByLanguage = {
     weight: "Weigh-ins need to span most of the window, with measurements in both halves.",
     workouts: "Add durations or confirm extra burn for completed workouts.",
     invalid: "These logs could not produce a usable burn estimate. Check the intake and weight entries.",
-    method: "Calibration uses the weight slope across the selected 14 or 30 days and average complete-day intake. It subtracts average extra workout burn to get the baseline. Recent weekly averages compare two adjacent 7-day windows.",
+    method: "Calibration uses the weight slope across the selected 14 or 30 days and average complete-day intake. It subtracts average extra workout burn to get the baseline.",
     review: "Review calibration", confirm: "Apply calibration", applied: "Estimate applied",
     effective: "The new baseline is used from today for burn estimates and suggested intake.",
   },
@@ -64,7 +65,7 @@ export function TdeeCalibration({ records, profile, today, confirm, restore, ste
   const [error, setError] = useState("");
   const example = DEMO_EDITION && records.some(({ sample }) => sample)
     && !records.some(({ sample, kind, payload }) => !sample && payload !== null && ["food", "weight", "workout"].includes(kind));
-  const exampleRows = useMemo(() => example ? sampleCalibrationRows(today) : null, [example, today]);
+  const exampleRows = useMemo(() => example ? sampleCalibrationRows(today, records) : null, [example, records, today]);
   const reviewed = useMemo(() => reviewTdeeCalibrations(exampleRows ?? records, profile, today, example, steps),
     [exampleRows, records, profile, today, example, steps]);
   const result = reviewed.find((entry) => entry.days === days)!;
@@ -93,8 +94,7 @@ export function TdeeCalibration({ records, profile, today, confirm, restore, ste
       value: String(result.uncertainFoodDays) }] : []),
     { label: copy.weighIns, value: `${result.weightDays}/${days}` },
     { label: copy.intake, value: kcal(result.averageIntake) },
-    { label: copy.trend, value: result.weightChangeKgPerWeek === null ? "—" :
-      `${signedWeight.format(result.weightChangeKgPerWeek)} ${en ? "kg/week" : "kg/周"}` },
+    { label: copy.trend, value: weightTrendLabel(result.weightChangeKgPerWeek, language) },
     { label: copy.training, value: kcal(result.averageTraining) },
     { label: copy.tdee, value: kcal(result.estimatedTdee) },
   ];

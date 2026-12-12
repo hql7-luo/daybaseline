@@ -4,7 +4,9 @@ import { calibrateTdee } from "../src/lib/calibration.ts";
 import { deficitGoal, weeklyLossGoal } from "../src/lib/energy.ts";
 import { clearLocalDraft, readLocalDraft, writeLocalDraft } from "../src/lib/local-draft.ts";
 import { DEFAULT_PROFILE } from "../src/lib/model.ts";
-import { sampleCalibrationRows } from "../src/lib/sample.ts";
+import { sampleCalibrationRows, sampleRows } from "../src/lib/sample.ts";
+import { datedWeighIns } from "../src/lib/trends.ts";
+import { currentWeightTrend, weightTrendLabel } from "../src/lib/weight-trend.ts";
 
 test("one deficit range defines the weekly loss estimate", () => {
   const profile = { ...DEFAULT_PROFILE, deficitLower: 600, deficitUpper: 750, paceMin: 0.4, paceMax: 0.6 };
@@ -22,6 +24,19 @@ test("fictional calibration has enough evidence but stays out of personal calcul
     assert.equal(example.completeFoodDays, days);
     assert.ok(example.suggestion);
     assert.equal(calibrateTdee(rows, DEFAULT_PROFILE, date, days).suggestion, null);
+  }
+});
+
+test("the demo trend agrees with both fictional calibration windows", () => {
+  const day = "2026-12-12";
+  const visible = sampleRows(day);
+  const rows = sampleCalibrationRows(day, visible);
+  assert.deepEqual(datedWeighIns(rows), datedWeighIns(visible));
+  const progress = currentWeightTrend(datedWeighIns(visible), day);
+  assert.equal(weightTrendLabel(progress.kgPerWeek, "en"), "Down 0.13 kg/week");
+  for (const days of [14, 30]) {
+    const calibration = calibrateTdee(rows, DEFAULT_PROFILE, day, days, true);
+    assert.equal(weightTrendLabel(calibration.weightChangeKgPerWeek, "en"), weightTrendLabel(progress.kgPerWeek, "en"));
   }
 });
 

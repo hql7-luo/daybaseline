@@ -106,24 +106,26 @@ export function flexibleMealOverview(rows: Row[], today: string, meals = flexibl
     last30: meals.filter(({ day }) => day >= shiftDay(today, -29)).length };
 }
 
-export const FLEXIBLE_MEAL_REFERENCE_DAYS = 7;
 export const flexiblePlanCopy = {
-  reference_only: ["记录还不足，先按 7 天间隔作参考。", "Use the 7-day reference while more data are recorded."],
+  reference_only: ["记录还不足，先按设定频率作参考。", "Use your selected frequency while more data are recorded."],
   flexible: ["近期记录足够，按自己的用餐安排选择日期即可。", "Recent records support planning around your own schedule."],
   recovery: ["近期恢复偏弱，优先保证正常饮食与休息，按方便的日期安排。", "Keep meals and rest regular while recovery is limited. Choose a date that works for you."],
   review: ["近期趋势或放纵餐频率有变化，可以先回顾饮食记录，再按自己的安排决定。", "Review recent logs and meal frequency, then plan around your schedule."],
 } as const;
 
-export function flexibleMealPlan(overview: ReturnType<typeof flexibleMealOverview>, day: string, advice?: ReturnType<typeof flexibleAdvice>) {
-  const last = overview.latest?.day ?? null;
-  const referenceDate = last ? shiftDay(last, FLEXIBLE_MEAL_REFERENCE_DAYS) : null;
-  const context = advice?.planning;
+// The optional schedule is independent of the recorded meal tags.
+export function flexibleMealPlan(overview: ReturnType<typeof flexibleMealOverview>, day: string,
+  weeklyFrequency: Profile["flexibleMealsPerWeek"], advice?: ReturnType<typeof flexibleAdvice>) {
+  const enabled = typeof weeklyFrequency === "number" && Number.isInteger(weeklyFrequency) && weeklyFrequency >= 1 && weeklyFrequency <= 7;
+  const intervalDays = enabled ? Math.round(7 / weeklyFrequency) : null;
+  const referenceDate = overview.latest && intervalDays !== null ? shiftDay(overview.latest.day, intervalDays) : null;
+  const context = enabled ? advice?.planning : null;
   let code: keyof typeof flexiblePlanCopy = "reference_only";
-  if (context) {
+  if (context && enabled) {
     code = context.recovery ? "recovery" : context.weight === "slow" || context.weight === "plateau" ||
-      context.short >= 0 || context.long >= 0 || overview.last30 > Math.ceil(30 / FLEXIBLE_MEAL_REFERENCE_DAYS) ? "review" : "flexible";
+      context.short >= 0 || context.long >= 0 || overview.last30 > Math.ceil(30 * weeklyFrequency / 7) ? "review" : "flexible";
   }
-  return { referenceDate, intervalDays: FLEXIBLE_MEAL_REFERENCE_DAYS, referenceReached: referenceDate ? day >= referenceDate : null,
+  return { referenceDate, intervalDays, referenceReached: referenceDate ? day >= referenceDate : null,
     code, basis: context ? "logged_context" as const : "interval_only" as const };
 }
 

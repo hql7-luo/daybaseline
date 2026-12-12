@@ -5,7 +5,7 @@ import { flexibleThresholdReference } from "../lib/meal-intent";
 import { BackupPanel } from "./backup-panel";
 import { SleepConnection } from "./sleep-connection";
 import { useLanguage } from "./language";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { compactDay } from "../lib/dates";
 import { calendarStats } from "../lib/calendar";
 import { deficitGoal, intakeSafetyFloor, validDeficit, weeklyLossGoal } from "../lib/energy";
@@ -72,6 +72,12 @@ function ProfileForm({ profile, latest, records, today, save, steps }: {
   const [review, setReview] = useState<Profile | null>(null);
   const update = (change: Partial<Profile>) => setDraft((before) => ({ ...before, ...change }));
   const energy = energyEstimate({ ...draft, weight: latest ?? draft.weight });
+  const macroWeight = latest ?? draft.weight;
+  const macroWeightLabel = latest !== undefined ? (en ? "latest weigh-in" : "最新称重") : (en ? "profile weight" : "资料体重");
+  const savedBudget = useMemo(() => calendarStats(records, profile, today, today, today, undefined, steps).days[0].target,
+    [records, profile, today, steps]);
+  const perKg = (grams: number) => macroWeight > 0 ? `${number.format(grams / macroWeight)} g/kg` : "—";
+  const fatEnergyShare = savedBudget && savedBudget > 0 ? whole.format(draft.fat * 9 / savedBudget * 100) + "%" : null;
   const lower = Number(deficitLower);
   const upper = Number(deficitUpper);
   const weeklyGoal = deficitLower !== "" && deficitUpper !== "" && validDeficit(lower, upper)
@@ -174,9 +180,11 @@ function ProfileForm({ profile, latest, records, today, save, steps }: {
         <p className="fine">{en ? "Carbs use the calories left after the protein and fat goals." : "碳水按建议热量扣除蛋白质和脂肪后计算。"}</p>
         <div className="form-grid">
           <Field label={t("蛋白质目标（g/天）")}><input type="number" inputMode="decimal" min="0" max="500" step="any" required value={draft.protein}
-            onChange={(e) => update({ protein: Number(e.target.value) })}/></Field>
+            onChange={(e) => update({ protein: Number(e.target.value) })}/>
+            <small className="fine">{perKg(draft.protein)} · {macroWeightLabel} {macroWeight > 0 ? `${number.format(macroWeight)} kg` : "—"}</small></Field>
           <Field label={t("脂肪目标（g/天）")}><input type="number" inputMode="decimal" min="0" max="500" step="any" required value={draft.fat}
-            onChange={(e) => update({ fat: Number(e.target.value) })}/></Field>
+            onChange={(e) => update({ fat: Number(e.target.value) })}/>
+            <small className="fine">{perKg(draft.fat)}{fatEnergyShare && (en ? ` · ${fatEnergyShare} of today’s saved calorie budget` : ` · 占今日已保存预算 ${fatEnergyShare}`)}</small></Field>
         </div>
       </div>
       <Field label={language === "en" ? "Sleep goal (hours, optional)" : "睡眠目标（小时，可选）"}>

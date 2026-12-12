@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useMemo, useState, type ReactNode } from "r
 import { useLanguage } from "./language";
 import { MEALS, MEAL_LABELS, MUSCLE_LABELS, WORKOUT_LABELS, workoutMuscles,
   type LogRow, type Meal, type Nutrition, type Profile, type Row, type Workout } from "../lib/model";
-import { foodTotals, MACROS, NUTRIENT_LABEL, number, nutritionEvidence, nutritionOriginLabels, nutritionSources, portionText, sourceLabel, sum, whole,
+import { foodTotals, MACROS, NUTRIENT_LABEL, number, nutritionEvidence, nutritionOriginLabels, nutritionSources, portionText, remainingCaloriesAsCarbs, round, sourceLabel, sum, whole,
   type Macro } from "../lib/nutrition";
 import { historicalEnergyStats, type CalendarDayStats } from "../lib/calendar";
 import { compactDay, dateTitle } from "../lib/dates";
@@ -11,10 +11,11 @@ import { readLocalDraft, writeLocalDraft } from "../lib/local-draft";
 import { analyticsRows } from "../lib/analytics";
 import { flexibleAdvice, flexibleMealOverview, flexibleMealPlan, flexibleMeals, flexibleMarkerReason, flexiblePlanCopy } from "../lib/flexible-meals";
 import type { Night } from "../lib/sleep";
-import { deficitAverageStatus, estimateWorkoutEnergy, type WorkoutEnergy } from "../lib/energy";
+import { dailyDeficitStatus, estimateWorkoutEnergy, type WorkoutEnergy } from "../lib/energy";
 import { dualWeight, loadNames, workoutStrength } from "../lib/strength";
 import { translate, type Language } from "../lib/locale";
-import { trend } from "../lib/trends";
+import { datedWeighIns, trend } from "../lib/trends";
+import { currentWeightTrend, weightTrendCoverage, weightTrendLabel } from "../lib/weight-trend";
 import type { StepDay, StepIndex } from "../lib/steps";
 import type { StepHistoryView } from "../lib/use-sleep";
 import { WalkingEnergy } from "./walking-energy";
@@ -271,16 +272,16 @@ export function TrainingEstimateNotes({ day, isToday, expanded = false, embedded
   </details>;
 }
 
-function SevenDayDeficit({ week, goal }: { week: ReturnType<typeof historicalEnergyStats>; goal: CalendarDayStats["deficitGoal"] }) {
+function DailyBalanceAverage({ period, goal }: { period: ReturnType<typeof historicalEnergyStats>; goal: CalendarDayStats["deficitGoal"] }) {
   const { language } = useLanguage();
   const en = language === "en";
-  const { estimatedAverage: average, estimatedDays, window } = week;
+  const { estimatedAverage: average, estimatedDays, window } = period;
   const kind = average === null ? null : balanceKind(average);
-  const status = deficitAverageStatus(average, estimatedDays, window, goal);
-  const label = kind === "缺口" ? (en ? "7-day avg. deficit" : "近7日日均热量缺口")
-    : kind === "盈余" ? (en ? "7-day avg. surplus" : "近7日日均盈余") : (en ? "7-day avg. balance" : "近7日日均热量差");
-  const compactLabel = kind === "缺口" ? (en ? "7d avg. deficit" : "近7日均缺口")
-    : kind === "盈余" ? (en ? "7d avg. surplus" : "近7日均盈余") : (en ? "7d avg. balance" : "近7日均热量差");
+  const status = period.goalStatus;
+  const label = kind === "缺口" ? (en ? `${window}-day avg. deficit` : `近${window}日日均热量缺口`)
+    : kind === "盈余" ? (en ? `${window}-day avg. surplus` : `近${window}日日均盈余`) : (en ? `${window}-day avg. balance` : `近${window}日日均热量差`);
+  const compactLabel = kind === "缺口" ? (en ? `${window}d avg. deficit` : `近${window}日均缺口`)
+    : kind === "盈余" ? (en ? `${window}d avg. surplus` : `近${window}日均盈余`) : (en ? `${window}d avg. balance` : `近${window}日均热量差`);
   const statusLabel = {
     insufficient: en ? "Insufficient data" : "数据不足",
     provisional: en ? "Provisional" : "暂估",
@@ -292,13 +293,15 @@ function SevenDayDeficit({ week, goal }: { week: ReturnType<typeof historicalEne
   const goalText = goal.min === goal.max ? whole.format(goal.min) : [goal.min, goal.max].map((kcal) => whole.format(kcal)).join("–");
   const coverage = [estimatedDays, window].join("/");
   const explanation = en ? "Estimated coverage" : "估算覆盖";
-  return <p className="energy-average" title={explanation + " · " + week.start + " – " + week.end}>
+  const confirmation = en ? `Comparable: ${period.manualDays} manual, ${period.smartDays} smart` :
+    `可比较：人工确认 ${period.manualDays} 天，智能确认 ${period.smartDays} 天`;
+  return <p className="energy-average" data-window-days={window} title={explanation + " · " + period.start + " – " + period.end + " · " + confirmation}>
     <span className="energy-average-label">{label}</span><span className="energy-average-compact">{compactLabel}</span>
-    {en ? ": " : "："}<strong data-tone={kind === "缺口" ? "deficit" : kind === "盈余" ? "surplus" : undefined}>
+    {en ? ": " : "："}<strong data-goal={status}>
       {average === null ? "—" : whole.format(Math.abs(average))}
     </strong>{" / "}{goalText} kcal{" | "}<span data-status={status}>
       {en ? <><span className="energy-average-label">{statusLabel}</span><span className="energy-average-compact">{shortStatus}</span></> : statusLabel}
-    </span>{" | "}<span aria-label={explanation + " " + coverage}>{coverage}{en ? <span className="energy-average-label"> days</span> : "天"}</span>
+    </span>{" | "}<span aria-label={explanation + " " + coverage + " · " + confirmation}>{coverage}{en ? <span className="energy-average-label"> days</span> : "天"}</span>
   </p>;
 }
 
@@ -314,11 +317,13 @@ function NutritionMacros({ day, profile, foods }: {
   const total = selected && consumed ? consumed[selected] : null;
   return <>
     <div className="macros">{MACROS.map((macro) => {
-      const goal = target?.[macro] ?? (macro === "carbs" ? null : profile[macro]);
+      const goal = macro === "carbs" ? null : target?.[macro] ?? profile[macro];
+      const progressMax = goal === null ? 1 : round(goal) || 1;
       const difference = consumed && goal !== null ? Math.round((goal - consumed[macro]) * 10) / 10 : null;
       const met = macro === "protein" && consumed !== null && goal !== null && consumed.protein >= goal;
       const grams = difference === null ? "" : number.format(Math.abs(difference)) + " g";
       const aboveGuide = difference !== null && difference < 0;
+      const carbBudget = macro === "carbs" ? remainingCaloriesAsCarbs(target?.kcal ?? null, consumed?.kcal ?? null) : null;
       const note = met ? (en ? "Goal met" : "已达标") : en
         ? grams + (aboveGuide ? " above guide" : " left") : (aboveGuide ? "高于参考 " : "剩余 ") + grams;
       return <button type="button" className={"macro macro-trigger " + macro} key={macro}
@@ -326,10 +331,15 @@ function NutritionMacros({ day, profile, foods }: {
         <span className="macro-title"><span/>{t(NUTRIENT_LABEL[macro])}<Icon name="down" size={13}/></span>
         <span className="macro-figure"><strong>{consumed ? number.format(consumed[macro]) : "—"}</strong>
           <span>{goal === null ? " g" : " / " + number.format(goal) + " g"}</span></span>
-        {consumed && goal !== null && <progress max={goal || 1} value={Math.min(goal || 1, consumed[macro])}
+        {consumed && goal !== null && <progress max={progressMax} value={Math.min(progressMax, round(consumed[macro]))}
+          aria-valuetext={number.format(consumed[macro]) + " g"}
           aria-label={t(NUTRIENT_LABEL[macro]) + (en ? " progress" : "进度")}/>}
-        {difference !== null && <small className="macro-balance" data-met={met || undefined}>{note}</small>}
-        {consumed && goal !== null && goal > 0 && <small className="macro-percent">{whole.format(consumed[macro] / goal * 100)}%</small>}
+        {macro === "carbs" ? carbBudget !== null && <small className="macro-balance">{en
+          ? `Calories left could cover ~${whole.format(carbBudget)} g`
+          : `剩余热量约可分配 ${whole.format(carbBudget)} g`}</small>
+          : difference !== null && <small className="macro-balance" data-met={met || undefined}>{note}</small>}
+        {consumed && goal !== null && goal > 0 &&
+          <small className="macro-percent">{whole.format(consumed[macro] / goal * 100)}%</small>}
       </button>;
     })}</div>
     <section id={sourceId} className={"macro macro-sources " + (selected ?? "")} hidden={!selected} aria-labelledby={sourceId + "-title"}>
@@ -370,8 +380,13 @@ function Budget({ day, records, profile, today, onFoodComplete, steps, flexibleD
   const nutritionLabel = t(`${range}营养`);
   const balance = day.projectedBalance ?? day.estimatedBalance;
   const balanceState = balance === null ? null : balanceKind(balance);
+  const balanceGoal = dailyDeficitStatus(balance, day.shortfall !== null, day.day, today, day.deficitGoal);
+  const balanceHint = balanceGoal === "in-progress" ? (language === "en" ? "In progress" : "进行中")
+    : balanceGoal === "below" ? (language === "en" ? "Below goal range" : "低于目标区间")
+    : balanceGoal === "above" ? (language === "en" ? "Above goal range" : "高于目标区间") : null;
   // Match the calendar window and recompute when historical food, workouts or steps change.
-  const recentWeek = useMemo(() => historicalEnergyStats(records, profile, day.day, today, 7, steps),
+  const [recentWeek, recentMonth] = useMemo(() => [7, 30].map((window) =>
+    historicalEnergyStats(records, profile, day.day, today, window, steps)),
     [records, profile, day.day, today, steps]);
   const balanceLabel = isToday ? (language === "en" ? "Est. full-day balance" : "全天预计热量差")
     : (language === "en" ? "Historical estimated balance" : "历史日估算热量差");
@@ -382,14 +397,17 @@ function Budget({ day, records, profile, today, onFoodComplete, steps, flexibleD
   ];
   return <section className="card budget-card card-priority" aria-label={nutritionLabel} data-over={overBudget}>
     <CardHead title={nutritionLabel}>{flexibleDay && <span className="flexible-day-badge"><i className="flexible-dot"/>{language === "en" ? "Flexible Day" : "放纵日"}</span>}</CardHead>
-    <SevenDayDeficit week={recentWeek} goal={day.deficitGoal}/>
+    <div className="energy-average-windows">
+      <DailyBalanceAverage period={recentWeek} goal={day.deficitGoal}/>
+      <DailyBalanceAverage period={recentMonth} goal={day.deficitGoal}/>
+    </div>
     <dl className="energy-summary">
       <div className="energy-primary energy-budget">
         <dt>{overBudget ? copy.overBudget : copy.budgetLeft}</dt>
         {left === null ? <dd className="fine">—</dd> : <dd><strong>{whole.format(Math.abs(left))}</strong><small>kcal</small></dd>}
       </div>
-      <div className="energy-primary energy-balance" data-tone={balanceState === "缺口" ? "deficit" : balanceState === "盈余" ? "surplus" : undefined}>
-        <dt>{balanceLabel}{balanceState && <> · {t(balanceState)}</>}</dt>
+      <div className="energy-primary energy-balance" data-goal={balanceGoal}>
+        <dt>{balanceLabel}{balanceState && <> · {t(balanceState)}</>}{balanceHint && <> · {balanceHint}</>}</dt>
         {balance === null ? <dd className="fine">{copyEnergy.noComparison}</dd> :
           <dd><strong>{whole.format(Math.abs(balance))}</strong><small>kcal</small></dd>}
       </div>
@@ -402,7 +420,7 @@ function Budget({ day, records, profile, today, onFoodComplete, steps, flexibleD
       <summary>{language === "en" ? "Nutrition details" : "营养详情"}</summary>
       <DailyBalanceStatus day={day} onFoodComplete={onFoodComplete} embedded/>
       {!isToday && target && <p className="fine">{day.targetSaved ? copy.savedTarget : copy.currentTarget}</p>}
-      <BalanceAverages rows={records} profile={profile} day={day.day} today={today} steps={steps} recentWeek={recentWeek} embedded/>
+      <BalanceAverages rows={records} profile={profile} day={day.day} today={today} steps={steps} recentWeek={recentWeek} recentMonth={recentMonth} embedded/>
       <TrainingEstimateNotes day={day} isToday={isToday} embedded/>
     </details>
   </section>;
@@ -456,11 +474,11 @@ function YesterdayFoodReminder({ records, profile, today, scope, complete, openD
   </aside>;
 }
 
-export function Dashboard({ today, profile, dayStats, records, foods, workouts, weights, onFood, stepHistory, correctSteps,
+export function Dashboard({ today, profile, dayStats, records, foods, workouts, onFood, stepHistory, correctSteps,
   onWeight, onFoodComplete, onFoodEdit, onFoodDelete, onWorkoutEdit, onWorkoutDelete, overviewHealth, accountScope, confirmYesterday, openDay, nights, sleepCurrent }: {
   today: string; profile: Profile; dayStats: CalendarDayStats; records: Row[]; nights: Night[]; sleepCurrent: boolean;
   stepHistory: StepHistoryView; correctSteps: (row: StepDay, value: number | null) => Promise<void>;
-  foods: LogRow<"food">[]; workouts: LogRow<"workout">[]; weights: LogRow<"weight">[];
+  foods: LogRow<"food">[]; workouts: LogRow<"workout">[];
   onFood: () => void; onWeight: () => void; onFoodComplete: (complete: boolean) => void;
   overviewHealth: ReactNode; accountScope: string; confirmYesterday: (day: string) => Promise<boolean>; openDay: (day: string) => void;
   onFoodEdit: (row: LogRow<"food">) => void; onFoodDelete: (row: LogRow<"food">) => void;
@@ -470,7 +488,9 @@ export function Dashboard({ today, profile, dayStats, records, foods, workouts, 
   // Anchor every card, including the weight trend, to the displayed day.
   const { day } = dayStats;
   const isToday = day === today;
-  const stats = trend(weights.map(({ payload }) => payload), day, profile);
+  const weightHistory = datedWeighIns(analyticsRows(records));
+  const stats = trend(weightHistory, day, profile);
+  const currentTrend = currentWeightTrend(weightHistory, day);
   const dailyFoods = foods.filter(({ payload }) => payload.day === day);
   const dailyWorkouts = workouts.filter(({ payload }) => payload.day === day).sort((a, b) => b.payload.time - a.payload.time);
   const showWeight = isToday || Boolean(stats.latest);
@@ -482,7 +502,7 @@ export function Dashboard({ today, profile, dayStats, records, foods, workouts, 
   const dailyTags = tags.filter((tag) => tag.day === day);
   const overview = useMemo(() => flexibleMealOverview(mealRows, day, tags), [mealRows, day, tags]);
   const steps = stepHistory.byDay;
-  const plan = useMemo(() => flexibleMealPlan(overview, day, overview.latest
+  const plan = useMemo(() => flexibleMealPlan(overview, day, profile.flexibleMealsPerWeek, overview.latest && profile.flexibleMealsPerWeek
     ? flexibleAdvice(mealRows, profile, day, nights, sleepCurrent, steps, overview.latest) : undefined),
   [overview, day, mealRows, profile, nights, sleepCurrent, steps]);
   const lastDay = overview.latest ? dateTitle(overview.latest.day, language) : "—";
@@ -509,7 +529,7 @@ export function Dashboard({ today, profile, dayStats, records, foods, workouts, 
         <div className="meal-plan-reference">
           <dl>
             <div><dt>{en ? "Last flexible meal" : "上次放纵餐"}</dt><dd>{lastDay}{overview.latest && ` · ${elapsed}`}</dd></div>
-            <div><dt>{en ? "Next reference date" : "下次参考安排"}</dt><dd>{plan.referenceDate ? dateTitle(plan.referenceDate, language) : "—"}</dd></div>
+            {plan.referenceDate && <div><dt>{en ? "Next reference date" : "下次参考安排"}</dt><dd>{dateTitle(plan.referenceDate, language)}</dd></div>}
           </dl>
           {plan.referenceDate && <p className="fine">{plan.referenceReached ? (en ? "The reference date is optional." : "已到参考日期，按自己的安排即可。") :
             flexiblePlanCopy[plan.code][en ? 1 : 0]}</p>}
@@ -539,6 +559,7 @@ export function Dashboard({ today, profile, dayStats, records, foods, workouts, 
             t(isToday ? "设置体重" : "截至当天暂无体重记录")}</span>
         </div>
         <WeightPlot rows={stats.sorted} today={day} days={30}/>
+        <p className="fine" title={weightTrendCoverage(currentTrend, language)}>{weightTrendLabel(currentTrend.kgPerWeek, language)}</p>
         <div className="weight-card-footer">
           <span>{stats.recent ? t`7 日均重 ${number.format(stats.recent.kg)} kg` : t`目标 ${number.format(profile.goalWeight)} kg`}</span>
           <a className="text-link" href="#progress">{t("查看进度")}</a>

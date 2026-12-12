@@ -5,8 +5,10 @@ import { EventContext } from "./health-events";
 
 import type { StepIndex } from "../lib/steps";
 import { useMemo } from "react";
-import { number, whole } from "../lib/nutrition";
+import { number } from "../lib/nutrition";
+import { balanceAmount } from "./energy-balance";
 import { analyzeWeight } from "../lib/weight-analysis";
+import { weightTrendCoverage, weightTrendLabel } from "../lib/weight-trend";
 import type { Profile, Row } from "../lib/model";
 import type { SleepView } from "../lib/use-sleep";
 import { useLanguage } from "./language";
@@ -14,7 +16,7 @@ import { useLanguage } from "./language";
 const states = {
   goal: ["达到目标", "Goal reached"], "on-track": ["进度符合预期", "On track"],
   slow: ["减重速度偏慢", "Slower than planned"], plateau: ["可能进入平台期", "Possible plateau"],
-  fast: ["减重速度偏快", "Faster than planned"], insufficient: ["数据不足", "Not enough data"],
+  fast: ["减重速度偏快", "Faster than planned"], insufficient: ["进度判断数据不足", "Not enough data to assess progress"],
   mixed: ["长短期趋势不一致", "Mixed trend"],
 };
 const suggestions: Record<string, [string, string]> = {
@@ -30,11 +32,10 @@ const suggestions: Record<string, [string, string]> = {
 };
 
 export function WeightAnalysis({ rows, profile, today, sleep, steps }: { rows: Row[]; profile: Profile; today: string; sleep: SleepView; steps: StepIndex }) {
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const en = language === "en";
   const result = useMemo(() => analyzeWeight(rows, profile, today, sleep.nights, sleep.status === "demo",
     sleep.status === "ready" || sleep.status === "demo", steps), [rows, profile, today, sleep.nights, sleep.status, steps]);
-  const pace = (value: number | null) => value === null ? "—" : `${value < 0 ? "+" : value > 0 ? "−" : ""}${number.format(Math.abs(value))} kg/${en ? "wk" : "周"}`;
   const delta = result.deadline;
   const goalTiming = delta && (delta.minDays > 0 ? (en ? `${delta.minDays}–${delta.maxDays} days late` : `比目标晚 ${delta.minDays}–${delta.maxDays} 天`)
     : delta.maxDays < 0 ? (en ? `${-delta.maxDays}–${-delta.minDays} days early` : `比目标早 ${-delta.maxDays}–${-delta.minDays} 天`)
@@ -44,7 +45,8 @@ export function WeightAnalysis({ rows, profile, today, sleep, steps }: { rows: R
     <div className="analytics-stats">
       <div><span>{en ? "Progress toward goal" : "距目标的进度"}</span><strong>{result.progress !== null
         ? `${number.format(result.progress)}%` : result.remaining !== null ? `${number.format(result.remaining)} kg ${en ? "remaining" : "待减"}` : "—"}</strong></div>
-      <div><span>{en ? "Estimated weekly change" : "实际每周趋势"}</span><strong>{pace(result.loss)}</strong>
+      <div><span>{en ? "Estimated weekly change" : "实际每周趋势"}</span><strong>{weightTrendLabel(result.currentTrend.kgPerWeek, language)}</strong>
+        <span>{weightTrendCoverage(result.currentTrend, language)}</span>
         <span>{en ? "Planned loss" : "计划减重"} {number.format(result.goal.min)}–{number.format(result.goal.max)} kg/{en ? "wk" : "周"}</span></div>
     </div>
     <p className="fine">{en ? "Goal date" : "目标日期"} {compactDay(profile.goalDay, language, true)} · {result.forecast
@@ -56,8 +58,8 @@ export function WeightAnalysis({ rows, profile, today, sleep, steps }: { rows: R
       <summary>{en ? "Trend and log coverage" : "趋势与覆盖依据"}</summary>
       <p className="fine">{en ? "Uses weighed dates across each window and a supported 7-day average, with weekly bounds widened to reflect uncertainty." :
         "根据各窗口内分散的称重和有足够记录的 7 天均重估算，预测以周为单位并保留波动余量。"}</p>
-      <p className="fine">{result.windows.map(({ days, count, loss }) => `${days} ${en ? "days" : "天"}: ${pace(loss)} (${count} ${en ? "readings" : "次"})`).join(" · ")}</p>
-      <p className="fine">{en ? "30-day estimated deficit" : "近 30 天估算缺口"} {result.energy.estimatedAverage === null ? "—" : `${whole.format(result.energy.estimatedAverage)} kcal`}
+      <p className="fine">{result.windows.map(({ days, count, loss }) => `${days} ${en ? "days" : "天"}: ${weightTrendLabel(loss === null ? null : -loss, language)} (${count} ${en ? "readings" : "次"})`).join(" · ")}</p>
+      <p className="fine">{en ? "30-day estimated balance" : "近 30 天估算热量差"} {balanceAmount(result.energy.estimatedAverage, t)}
         {" · "}{result.energy.estimatedDays}/30 {en ? "estimated days" : "可估算日"} · {result.energy.confirmedDays}/30 {en ? "comparable days" : "完整可比较日"}</p>
     </details>
   </div>;

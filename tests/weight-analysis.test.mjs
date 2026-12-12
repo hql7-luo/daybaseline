@@ -4,6 +4,7 @@ import { shiftDay } from "../src/lib/dates.ts";
 import { DEFAULT_PROFILE } from "../src/lib/model.ts";
 import { parseLocal } from "../src/lib/parse-food.ts";
 import { analyzeWeight } from "../src/lib/weight-analysis.ts";
+import { currentWeightTrend, weightTrendLabel } from "../src/lib/weight-trend.ts";
 
 const today = "2026-12-01";
 const profile = { ...DEFAULT_PROFILE, age: 25, goalWeight: 74, goalDay: "2027-03-15" };
@@ -32,6 +33,7 @@ test("sustained pace yields a date range and comparison while preserving goals",
   const result = analyze(trend(.6));
   assert.equal(result.status, "on-track");
   assert.ok(Math.abs(result.loss - .6) < .01);
+  assert.deepEqual(result.currentTrend, currentWeightTrend(trend(.6).map(({ payload }) => payload), today));
   assert.ok(result.forecast.from < result.forecast.to);
   assert.ok(result.deadline.maxDays >= result.deadline.minDays);
   assert.deepEqual(result.windows.map(({ count }) => count), [14, 30, 90]);
@@ -54,4 +56,22 @@ test("plateau requires confirmed coverage and is suppressed after training shift
   })]).status, "plateau");
   const spike = complete.map((r) => r.kind === "weight" && r.id === today ? { ...r, payload: { day: today, kg: 80.1 } } : r);
   assert.notEqual(analyze(spike).status, "plateau");
+});
+
+
+// The latest shared trend should fall back when 14 days are sparse and withhold stale weights.
+test("shared trend handles sparse, stale and flat weigh-ins without changing calibration windows", () => {
+  const weights = [0, 2, 4, 6, 8, 16, 19, 21, 24, 28].map((offset) => ({ day: day(-offset), kg: 80 + offset * .08 }));
+  const current = currentWeightTrend([...weights, weights[0], { day: day(1), kg: 99 }], today);
+  assert.equal(current.windowDays, 30);
+  assert.equal(current.count, 10);
+  assert.equal(current.confidence, "supported");
+  assert.ok(Math.abs(current.kgPerWeek + .56) < .001);
+  assert.equal(currentWeightTrend(weights, today, 14).kgPerWeek, null);
+  const old = weights.map((weight) => ({ ...weight, day: shiftDay(weight.day, -6) }));
+  assert.equal(currentWeightTrend(old, today).confidence, "insufficient");
+  assert.equal(weightTrendLabel(null, "zh"), "数据不足");
+  assert.equal(weightTrendLabel(-.099, "zh"), "变化不明显");
+  assert.equal(weightTrendLabel(.099, "en"), "Little change");
+  assert.equal(weightTrendLabel(-.101, "zh"), "下降 0.1 kg/周");
 });

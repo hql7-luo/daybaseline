@@ -7,16 +7,17 @@ import { makeId, type BodyMeasurement, type Profile, type Row } from "../lib/mod
 import { number } from "../lib/nutrition";
 import { BODY_SOURCES, measuredTrend, validBodyMeasurement, weeklyProgress, type ProgressRange } from "../lib/progress-analytics";
 import { AnalyticsPlot, AnalyticsSelect } from "./analytics-plot";
+import { balanceAmount } from "./energy-balance";
 import { useLanguage } from "./language";
 import { Button, CardHead, ErrorText, Field, Modal } from "./ui";
 
 export function ProgressAnalytics({ rows, profile, today, steps }: { rows: Row[]; profile: Profile; today: string; steps: StepIndex }) {
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const en = language === "en";
   const [range, setRange] = useState<ProgressRange>(90);
   const [selected, setSelected] = useState<string>();
   const data = useMemo(() => weeklyProgress(rows, profile, today, range, steps), [rows, profile, today, range, steps]);
-  const deficitLabel = en ? "Estimated daily deficit" : "日均估算缺口";
+  const balanceLabel = en ? "Estimated daily balance" : "日均估算热量差";
   const weightLabel = en ? "Average weight" : "周平均体重";
   const points = data.weeks.map((week) => ({
     day: week.start, label: dateRangeLabel(week.start, week.end, language), details: en
@@ -36,13 +37,13 @@ export function ProgressAnalytics({ rows, profile, today, steps }: { rows: Row[]
       <div><span>{en ? "Change across comparable weeks" : "可比周均重变化"}</span><strong>{data.change === null ? "—" :
         `${data.change > 0 ? "+" : ""}${number.format(data.change)} kg`}</strong></div>
     </div>
-    <div className="analytics-group"><h3>{deficitLabel} · kcal</h3>
-      <AnalyticsPlot unit="kcal" label={deficitLabel} kind="bars" zero selectedDay={selectedWeek} onSelectDay={setSelected}
+    <div className="analytics-group"><h3>{balanceLabel} · kcal</h3>
+      <AnalyticsPlot unit="kcal" label={balanceLabel} kind="bars" zero selectedDay={selectedWeek} onSelectDay={setSelected}
         series={[{ label: en ? "Deficit" : "缺口", color: "var(--flexible-deficit)" },
           { label: en ? "Surplus" : "盈余", color: "var(--flexible-surplus)" }]}
         points={points.map((point, i) => {
           const value = data.weeks[i].deficit;
-          return { ...point, values: [value != null && value >= 0 ? value : null, value != null && value < 0 ? value : null] };
+          return { ...point, valueLabel: balanceAmount(value, t), values: [value != null && value >= 0 ? value : null, value != null && value < 0 ? value : null] };
         })}/>
     </div>
     <div className="analytics-group"><h3>{weightLabel} · kg</h3>

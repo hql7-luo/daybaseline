@@ -10,6 +10,7 @@ import type { Night } from "../lib/sleep";
 import type { StepIndex } from "../lib/steps";
 import { AnalyticsPlot, AnalyticsSelect } from "./analytics-plot";
 import { FoodList, WorkoutList } from "./dashboard";
+import { balanceAmount } from "./energy-balance";
 import { useLanguage } from "./language";
 import { Button, Modal } from "./ui";
 
@@ -65,9 +66,16 @@ export function FlexibleMeals({ rows, profile, today, steps, nights, sleepCurren
   }, [source, profile, today, steps]);
   const advice = useMemo(() => flexibleAdvice(source, profile, today, nights, sleepCurrent, steps),
     [source, profile, today, nights, sleepCurrent, steps]);
-  const signed = new Intl.NumberFormat(language, { maximumFractionDigits: 0, signDisplay: "exceptZero" });
   const whole = new Intl.NumberFormat(language, { maximumFractionDigits: 0 });
-  const kcal = (value: number | null) => value === null ? "—" : `${signed.format(Math.round(value))} kcal`;
+  // The plotted balance is intake minus burn. The shared label takes a positive deficit.
+  const kcal = (value: number | null) => balanceAmount(value === null ? null : -value, t);
+  const goalLow = whole.format(-balance.target.max), goalHigh = whole.format(-balance.target.min);
+  const goal = goalLow === goalHigh ? goalLow : `${goalLow}–${goalHigh}`;
+  const difference = balance.targetDifference;
+  const differenceAmount = difference === null ? "" : whole.format(Math.abs(difference));
+  const goalDifference = difference === null ? "—" : difference === 0 ? (en ? "Within range" : "在目标范围内")
+    : difference > 0 ? (en ? `Deficit ${differenceAmount} kcal below goal` : `缺口比目标少 ${differenceAmount} kcal`)
+      : (en ? `Deficit ${differenceAmount} kcal above goal` : `缺口比目标多 ${differenceAmount} kcal`);
   const status = {
     live: en ? "Live estimate · day in progress" : "实时估算 · 当天未结束",
     confirmed_log: en ? "Complete log · estimated burn" : "已记全 · 消耗为估算",
@@ -153,7 +161,8 @@ export function FlexibleMeals({ rows, profile, today, steps, nights, sleepCurren
             marker: allTags.some((entry) => entry.day === day.day && entry.source === "manual") ? "manual" : day.flexible ? "automatic" : undefined,
             partial: day.status === "estimate" || day.status === "live",
             axisCaption: day.status === "live" ? (en ? "Live" : "实时") : undefined,
-            barLabel: day.kcal === null ? undefined : signed.format(Math.round(day.kcal)),
+            valueLabel: kcal(day.kcal),
+            barLabel: day.kcal === null ? undefined : whole.format(Math.abs(day.kcal)),
           }))}
           series={[{ label: en ? "Deficit" : "缺口", color: "var(--flexible-deficit)" },
             { label: en ? "Surplus" : "盈余", color: "var(--flexible-surplus)" }]}/>
@@ -161,12 +170,12 @@ export function FlexibleMeals({ rows, profile, today, steps, nights, sleepCurren
       <dl className="flexible-stats">
         <div><dt>{en ? "Past logged total · est." : "历史已记录累计 · 估算"}</dt><dd>{kcal(balance.total)}</dd></div>
         <div><dt>{en ? "Daily average · logged past days" : "日均 · 有记录的历史日期"}</dt><dd>{kcal(balance.average)}</dd></div>
-        <div><dt>{en ? "Difference from goal · complete days" : "与计划差值 · 按记全日"}</dt><dd>{kcal(balance.targetDifference)}</dd></div>
+        <div><dt>{en ? "Difference from goal · complete days" : "与计划差值 · 按记全日"}</dt><dd>{goalDifference}</dd></div>
         <div><dt>{en ? "Intake coverage · elapsed days" : "饮食记录覆盖 · 已到日期"}</dt><dd>{balance.recorded}/{balance.elapsed}</dd></div>
       </dl>
       <p className="fine">{en ?
-        `Period goal ${kcal(balance.target.min)} to ${kcal(balance.target.max)} · ${balance.manualDays} manual and ${balance.smartDays} smart confirmations, ${balance.partial} partial estimates. Live totals are shown separately.` :
-        `该周期计划 ${kcal(balance.target.min)} 至 ${kcal(balance.target.max)} · 手动确认 ${balance.manualDays} 天，智能确认 ${balance.smartDays} 天，部分估算 ${balance.partial} 天。今日实时估算单独展示。`}</p>
+        `Period deficit goal ${goal} kcal · ${balance.manualDays} manual and ${balance.smartDays} smart confirmations, ${balance.partial} partial estimates. Live totals are shown separately.` :
+        `该周期目标缺口 ${goal} kcal · 手动确认 ${balance.manualDays} 天，智能确认 ${balance.smartDays} 天，部分估算 ${balance.partial} 天。今日实时估算单独展示。`}</p>
       <p className="fine"><i className="flexible-dot"/> {tag} · {en ? "Faded bars indicate live or incomplete estimates. Burn is estimated throughout." : "浅色柱为实时或部分估算。所有消耗均为估算。"}</p>
     </div>
     {entry && <Modal title={dateTitle(entry.day, language)} close={() => setDetail(null)} wide>

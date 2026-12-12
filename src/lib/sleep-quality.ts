@@ -1,7 +1,7 @@
 import { hourLA, shiftDay, todayLA } from "./dates.ts";
 import { eventsInRange } from "./health-events.ts";
 import { recordsOf, type Profile, type Row } from "./model.ts";
-import { calculateSleepScore } from "./sleep-score.ts";
+import { calculateSleepScore, SLEEP_SHORTFALL_NOTICE_MINUTES } from "./sleep-score.ts";
 import { primarySleepSession, sleepClock, sleepDuration, sleepTrend, type Night } from "./sleep.ts";
 
 export const SLEEP_STAGES = ["core", "deep", "rem"] as const;
@@ -132,7 +132,7 @@ export function sleepQuality(nights: Night[], profile: Profile, rows: Row[], day
     stageShares: primaryMeasures && usableShares(primaryMeasures), stages: { core, deep, rem } });
   const continuityPoints = score.components.find(({ dimension }) => dimension === "continuity")?.points;
   const findings: SleepFinding[] = [];
-  if (dailySleep?.mainMinutes != null && dailySleep.mainMinutes <= goal - 45) findings.push("short-night");
+  if ((score.duration_shortfall_minutes ?? 0) >= SLEEP_SHORTFALL_NOTICE_MINUTES) findings.push("short-night");
   else if (week.count >= 4 && week.average !== null && week.average <= goal - 30) findings.push("short-week");
   if (heart.changed && hrv.changed) findings.push("vitals");
   if (awake.changed || efficiency.changed || asleepShare.changed) findings.push("continuity");
@@ -170,47 +170,30 @@ export const sleepFindingCopy: Record<SleepFinding, readonly [string, string]> =
 };
 
 const clockMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
-const circularDelta = (a: number, b: number) => (a - b + 2160) % 1440 - 720;
 const clockLabel = (minutes: number) => {
   const value = (minutes + 2880) % 1440;
   return [Math.floor(value / 60), value % 60].map((part) => String(part).padStart(2, "0")).join(":");
 };
 
-// Use the logged window around midnight. Advance gently and keep all suggested times in the future.
-export function sleepSchedule(quality: ReturnType<typeof sleepQuality>, loaded: boolean, now: Date) {
+// Anchor advice to the 7-night median. The start of the sleep window advances by at most 30 minutes.
+export function sleepSchedule(quality: ReturnType<typeof sleepQuality>, now: Date) {
   if (quality.date !== todayLA(now)) return null;
-  const order = [{ days: 3, minimum: 2, weight: 4 }, { days: 7, minimum: 3, weight: 3 }, { days: 30, minimum: 6, weight: 2 }];
-  const usable = order.flatMap(({ days, minimum, weight }) => {
-    const period = quality.windows.find((window) => window.days === days);
-    const bedtime = period?.bedtime;
-    const wake = period?.wake;
-    return period && bedtime && wake && period.nights >= minimum && bedtime.spread <= 300 && wake.spread <= 360
-      ? [{ days, nights: period.nights, bedtime: clockMinutes(bedtime.typical), wake: clockMinutes(wake.typical), weight }] : [];
-  });
-  if (!usable.length) return null;
-  const usualTime = (key: "bedtime" | "wake") => {
-    const anchor = usable[0][key];
-    return anchor + usable.reduce((total, period) => total + circularDelta(period[key], anchor) * period.weight, 0)
-      / usable.reduce((total, period) => total + period.weight, 0);
-  };
-  const bedtime = usualTime("bedtime");
-  const wake = usualTime("wake");
-  const elapsed = (wake - bedtime + 1440) % 1440;
-  const recentShortfall = Math.max(0, quality.goal_minutes - (quality.windows[0].average_minutes ?? quality.goal_minutes));
-  const shortfall = Math.max(0, quality.goal_minutes - (quality.daily_sleep?.mainMinutes ?? quality.goal_minutes));
-  const adjusted = Math.max(quality.goal_minutes - elapsed, recentShortfall, shortfall);
+  const week = quality.windows[0];
+  if (week.nights < 3 || !week.bedtime || !week.wake || week.bedtime.spread > 300 || week.wake.spread > 360) return null;
+  const bedtime = clockMinutes(week.bedtime.median);
+  const wake = clockMinutes(week.wake.median);
+  const recentShortfall = Math.max(0, quality.goal_minutes - (week.average_minutes ?? quality.goal_minutes));
+  const shortfall = Math.max(recentShortfall, quality.score.duration_shortfall_minutes ?? 0);
   const napped = (quality.daily_sleep?.extraMinutes ?? 0) >= 30;
-  const advance = adjusted >= 45 ? (napped ? 15 : loaded || recentShortfall >= 30 ? 45 : 30) : adjusted >= 20 ? 15 : 0;
-  const nightMinute = (value: number) => (value + 1440) % 1440 < 480 ? (value + 1440) % 1440 + 1440 : (value + 1440) % 1440;
+  const advance = shortfall >= SLEEP_SHORTFALL_NOTICE_MINUTES && !napped ? 30 : shortfall >= 20 ? 15 : 0;
+  const onset = bedtime < 480 ? bedtime + 1440 : bedtime;
   const local = clockMinutes(sleepClock(now.toISOString()));
   const current = local < 360 ? local + 1440 : local;
-  const target = Math.round((nightMinute(bedtime) - advance) / 15) * 15;
-  const start = Math.max(target - 15, Math.ceil((current + 30) / 15) * 15);
-  if (start > target + 60) return null;
+  const start = Math.ceil(Math.max(onset - advance, current + 30) / 5) * 5;
+  if (start > onset + 60) return null;
   return { prepare: clockLabel(start - 30), in_bed: clockLabel(start - 15), asleep_from: clockLabel(start),
-    asleep_until: clockLabel(start + 30), usual_onset: clockLabel(Math.round(bedtime)), usual_wake: clockLabel(Math.round(wake)),
-    advance_minutes: Math.max(0, Math.round(nightMinute(bedtime) - (start + 15))),
-    windows: usable.map(({ days, nights }) => ({ days, nights })) };
+    asleep_until: clockLabel(start + 30), usual_onset: clockLabel(bedtime), usual_wake: clockLabel(wake),
+    advance_minutes: Math.max(0, onset - start), windows: [{ days: 7, nights: week.nights }] };
 }
 
 // Both the website and Connector use the same date, evidence and local-time rules.
@@ -219,7 +202,7 @@ export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, training
   const nap = current && hourLA(now) >= 6 && hourLA(now) < 15;
   const measure = quality.measures;
   const minutes = (n: number, en: boolean) => sleepDuration(Math.round(n), en);
-  const schedule = sleepSchedule(quality, trainingToday, now);
+  const schedule = sleepSchedule(quality, now);
   const short = quality.findings.some((code) => code === "short-night" || code === "short-week");
   const deepLower = quality.score.sustained_lower_stages.includes("deep");
   const deepFinding = ["近一周多晚的深睡估算时长和占比也低于个人基线。",
@@ -247,12 +230,14 @@ export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, training
     };
     if (code === "short-night" || code === "short-week") {
       const daily = code === "short-night";
-      const logged = daily ? quality.daily_sleep?.mainMinutes : quality.windows[0].average_minutes;
-      if (logged != null) {
-        const zhDiff = minutes(quality.goal_minutes - logged, false);
-        const enDiff = minutes(quality.goal_minutes - logged, true);
-        zh = `${daily ? quality.phases?.includesAdditionalSleep ? "当天合计睡眠" : current ? "昨晚" : "这晚" : "近一周平均"}比睡眠目标少约 ${zhDiff}。`;
-        en = `${daily ? quality.phases?.includesAdditionalSleep ? "Total recorded sleep was" : current ? "Last night was" : "This night was" : "The 7-day average was"} about ${enDiff} below your sleep goal.`;
+      const shortfall = daily ? quality.score.duration_shortfall_minutes :
+        quality.windows[0].average_minutes === null ? null : quality.goal_minutes - quality.windows[0].average_minutes;
+      if (shortfall != null) {
+        const zhDiff = minutes(shortfall, false);
+        const enDiff = minutes(shortfall, true);
+        const credited = daily && quality.score.supplement_credit_minutes > 0;
+        zh = `${daily ? credited ? "计入午睡或补觉折算后" : current ? "昨晚" : "这晚" : "近一周平均"}比睡眠目标少约 ${zhDiff}。`;
+        en = `${daily ? credited ? "With credited additional sleep, the night was" : current ? "Last night was" : "This night was" : "The 7-day average was"} about ${enDiff} below your sleep goal.`;
       }
       if (deepLower && !quality.findings.includes("continuity") && !quality.findings.includes("night-continuity")) {
         zh += deepFinding[0];

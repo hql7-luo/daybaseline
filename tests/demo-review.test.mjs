@@ -30,10 +30,12 @@ test("the fictional demo covers 90 days and only refreshes untouched examples", 
   assert.deepEqual(new Set(recordsOf(records, "flexible_meal").map(({ payload }) => payload.source)), new Set(["manual", "automatic"]));
   assert.equal(updateExamples(saved, "guest", day), saved);
   assert.equal(updateExamples(saved, "guest", nextDay).sampleDay, nextDay);
-  assert.equal(updateExamples({ ...saved, sampleVersion: 3 }, "guest", nextDay).sampleVersion, 4);
+  assert.equal(updateExamples({ ...saved, sampleVersion: 4 }, "guest", day).sampleVersion, 5);
   const weight = recordsOf(records, "weight")[0];
   const edited = applyChanges(saved, [{ kind: "weight", id: weight.id, payload: null }], false);
   assert.equal(updateExamples(edited, "guest", nextDay), edited);
+  const editedOldDemo = { ...edited, sampleVersion: 4 };
+  assert.equal(updateExamples(editedOldDemo, "guest", nextDay), editedOldDemo);
   const cleared = { ...saved, rows: {} };
   assert.equal(updateExamples(cleared, "guest", nextDay), cleared);
 });

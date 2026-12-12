@@ -4,42 +4,13 @@ import { activeCalibration, KCAL_PER_KG } from "./energy.ts";
 import { eventsInRange } from "./health-events.ts";
 import { type CalibrationWindow, type Profile, type Row } from "./model.ts";
 import { effectiveSteps, validStepCount, type StepIndex } from "./steps.ts";
-import { datedWeighIns, type WeighIn } from "./trends.ts";
+import { datedWeighIns } from "./trends.ts";
+import { currentWeightTrend } from "./weight-trend.ts";
 
 export type CalibrationReason = "food-coverage" | "weight-coverage" | "workout-coverage" | "invalid-estimate"
   | "cross-check" | "window-disagreement" | "food-representativeness" | "weight-variation" | "health-context" | "activity-shift";
 
 const average = (values: number[]) => values.reduce((total, value) => total + value, 0) / values.length;
-
-// A Theil–Sen slope uses the median of date-separated pairs to reduce the influence of individual weigh-ins.
-function weightSlope(weights: WeighIn[], days: number) {
-  const measurements = weights.map(({ day, kg }) => ({ index: dayIndex(day), kg }));
-  const minGap = Math.floor(days / 4);
-  const slopes: number[] = [];
-  for (let first = 0; first < measurements.length; first++) {
-    for (let last = first + 1; last < measurements.length; last++) {
-      const gap = measurements[last].index - measurements[first].index;
-      if (gap >= minGap) slopes.push((measurements[last].kg - measurements[first].kg) / gap);
-    }
-  }
-  slopes.sort((a, b) => a - b);
-  const mid = Math.floor(slopes.length / 2);
-  return slopes.length % 2 ? slopes[mid] : (slopes[mid - 1] + slopes[mid]) / 2;
-}
-
-// Both halves need measurements, and the first and last must cover most of the window.
-function weightCoverage(weights: WeighIn[], mid: string, days: number, minimum: number) {
-  if (weights.length < minimum) return false;
-  const earlier = weights.filter(({ day }) => day < mid).length;
-  const span = dayIndex(weights[weights.length - 1].day) - dayIndex(weights[0].day);
-  return earlier >= minimum / 2 && weights.length - earlier >= minimum / 2 && span >= Math.floor(days * 2 / 3);
-}
-
-// Require spread-out readings and reuse the calibration slope for longer trends.
-export function measuredWeightSlope(weights: WeighIn[], start: string, days: 14 | 30 | 90) {
-  const minimum = days === 14 ? 6 : days === 30 ? 10 : 22;
-  return weightCoverage(weights, shiftDay(start, days / 2), days, minimum) ? weightSlope(weights, days) : null;
-}
 
 // Estimate the window's average TDEE and the baseline that can receive separate workout calories.
 export function calibrateTdee(rows: Row[], profile: Profile, today: string, days: CalibrationWindow, sample = false, steps?: StepIndex) {
@@ -59,15 +30,16 @@ export function calibrateTdee(rows: Row[], profile: Profile, today: string, days
     low: average(complete.map(({ kcalLowOffset }) => kcalLowOffset)),
     high: average(complete.map(({ kcalHighOffset }) => kcalHighOffset)),
   } : null;
-  const slope = measuredWeightSlope(weights, start, days);
+  const weightTrend = currentWeightTrend(weights, end, days);
   const foodRepresentative = [0, 1].every((half) => {
     const slice = calendar.days.slice(half * days / 2, (half + 1) * days / 2);
     return slice.filter(({ foodCompletion }) => foodCompletion === "manual").length >= Math.ceil(slice.length * .7);
   });
   const weekend = calendar.days.filter(({ day }) => [0, 6].includes(new Date(day + "T00:00:00Z").getUTCDay()));
   const hasWeekendCoverage = weekend.filter(({ foodCompletion }) => foodCompletion === "manual").length >= Math.ceil(weekend.length * .65);
-  const anomaly = slope === null ? null : weightVariation(weights, slope);
-  const weightChangeKgPerWeek = slope === null ? null : slope * 7;
+  const weightChangeKgPerWeek = weightTrend.kgPerWeek;
+  const anomaly = weightChangeKgPerWeek === null ? null : { elevated: weightTrend.confidence === "limited",
+    outlying: weightTrend.outlying, recent: weightTrend.recentOutlier };
   const missingTrainingDays = calendar.days.filter(({ energy }) => (energy?.unestimatedWorkouts ?? 0) > 0).length;
   const averageTraining = average(calendar.days.map(({ energy }) => energy!.loggedTraining));
 
@@ -81,29 +53,18 @@ export function calibrateTdee(rows: Row[], profile: Profile, today: string, days
     calendar.days.map(({ energy }) => energy!.walkingEstimate.kcal!))) : undefined;
 
   const result = { days, start, end, completeFoodDays: complete.length, smartFoodDays, requiredFoodDays, averageIntake, uncertainFoodDays, intakeRangeOffsets,
-    weightDays: weights.length, requiredWeightDays, weightChangeKgPerWeek, averageTraining, missingTrainingDays, completeStepDays, unseparatedStepDays, walkingAdjustment,
+    weightDays: weights.length, requiredWeightDays, weightChangeKgPerWeek, weightTrend, averageTraining, missingTrainingDays, completeStepDays, unseparatedStepDays, walkingAdjustment,
     foodRepresentative: foodRepresentative && hasWeekendCoverage, anomaly,
     estimatedTdee: null as number | null, suggestion: null as { tdee: number; baseline: number; walkingAdjustment?: number } | null,
     reason: null as CalibrationReason | null };
   if (averageIntake === null || complete.length < requiredFoodDays) return { ...result, reason: "food-coverage" as const };
-  if (slope === null) return { ...result, reason: "weight-coverage" as const };
-  const tdee = Math.round(averageIntake - slope * KCAL_PER_KG);
+  if (weightChangeKgPerWeek === null) return { ...result, reason: "weight-coverage" as const };
+  const tdee = Math.round(averageIntake - weightChangeKgPerWeek / 7 * KCAL_PER_KG);
   if (!Number.isFinite(tdee) || tdee <= 0) return { ...result, reason: "invalid-estimate" as const };
   if (missingTrainingDays > 0) return { ...result, estimatedTdee: tdee, reason: "workout-coverage" as const };
   const baseline = Math.round(tdee - averageTraining - (walkingAdjustment ?? 0));
   if (baseline <= 0) return { ...result, estimatedTdee: tdee, reason: "invalid-estimate" as const };
   return { ...result, estimatedTdee: tdee, suggestion: walkingAdjustment === undefined ? { tdee, baseline } : { tdee, baseline, walkingAdjustment } };
-}
-
-// Flag abrupt changes and repeated departures from the robust slope without deleting weigh-ins.
-export function weightVariation(weights: WeighIn[], slope: number) {
-  const base = weights[0];
-  const sorted = weights.map(({ day, kg }) => kg - slope * (dayIndex(day) - dayIndex(base.day))).sort((a, b) => a - b);
-  const midpoint = (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.floor(sorted.length / 2)]) / 2;
-  const outlying = sorted.filter((value) => Math.abs(value - midpoint) > Math.max(.8, base.kg * .01)).length;
-  const latest = weights.at(-1)!;
-  const recent = Math.abs(latest.kg - slope * (dayIndex(latest.day) - dayIndex(base.day)) - midpoint) > Math.max(.8, base.kg * .01);
-  return { outlying, recent, elevated: recent || outlying >= Math.max(2, Math.ceil(weights.length / 4)) };
 }
 
 function contextDays(rows: Row[], start: string, end: string) {
@@ -124,13 +85,13 @@ function previousPrediction(rows: Row[], profile: Profile, today: string, steps?
   const end = shiftDay(entry.fromDay, 13);
   if (history.some(({ fromDay }) => fromDay > entry.fromDay && fromDay <= end)) return null;
   const observed = datedWeighIns(rows).filter(({ day }) => day >= entry.fromDay && day <= end);
-  const slope = measuredWeightSlope(observed, entry.fromDay, 14);
-  if (slope === null) return null;
+  const weeklyChange = currentWeightTrend(observed, end, 14).kgPerWeek;
+  if (weeklyChange === null) return null;
   const days = calendarStats(rows, profile, entry.fromDay, end, today, undefined, steps).days;
   const reliable = days.flatMap(({ shortfall, energy }) => shortfall === null || energy?.unestimatedWorkouts ? [] : [shortfall]);
   if (reliable.length < 12) return null;
   const predicted = -average(reliable) * 7 / KCAL_PER_KG;
-  return { from: entry.fromDay, days: reliable.length, predicted, observed: slope * 7, error: predicted - slope * 7 };
+  return { from: entry.fromDay, days: reliable.length, predicted, observed: weeklyChange, error: predicted - weeklyChange };
 }
 
 export function reviewTdeeCalibrations(rows: Row[], profile: Profile, today: string, sample = false, steps?: StepIndex) {

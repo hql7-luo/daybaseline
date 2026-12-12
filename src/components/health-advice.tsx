@@ -6,6 +6,7 @@ import { TrainingRecommendation, type SaveTrainingCycle } from "./training-cycle
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { HEALTH_WINDOWS, focusHealth, healthSummary, type HealthSummary, type HealthWindow } from "../lib/health";
 import { deficitGoal, weeklyLossGoal } from "../lib/energy";
+import { weightTrendCoverage, weightTrendLabel } from "../lib/weight-trend";
 import { number, whole } from "../lib/nutrition";
 import { dailyHealthAdvice } from "../lib/daily-advice";
 import { sleepQuality } from "../lib/sleep-quality";
@@ -112,11 +113,9 @@ function FoodEvidence({ summary, en }: { summary: HealthSummary; en: boolean }) 
 
 function WeightEvidence({ summary, profile, en }: { summary: HealthSummary; profile: Profile; en: boolean }) {
   const { weight, window } = summary;
-  const { earlier, recent, rate } = weight.comparison;
-  const rounded = rate === null ? null : Math.round(rate * 100) / 100;
-  const paceFormat = (value: number) => numberAndUnit(value, en ? "kg/week" : "kg/周");
-  const pace = rounded === null ? "—" : rounded === 0 ? paceFormat(0) : rounded > 0 ?
-    `${en ? "Down" : "下降"} ${paceFormat(rounded)}` : `${en ? "Up" : "上升"} ${paceFormat(-rounded)}`;
+  const { earlier, recent, rate, trend } = weight.comparison;
+  const language = en ? "en" : "zh";
+  const pace = weightTrendLabel(rate === null ? null : -rate, language);
   const windowText = ({ start, end, count, average }: typeof recent) => `${dateRange(start, end)} · ${numberAndUnit(average, "kg")} · ${en ? `${count} weigh-ins` : `${count} 次`}`;
   const goal = weeklyLossGoal(deficitGoal(profile));
   return <section className="health-evidence">
@@ -127,7 +126,7 @@ function WeightEvidence({ summary, profile, en }: { summary: HealthSummary; prof
         value={numberAndUnit(weight.current.average, "kg")} note={en ? `${weight.current.count}/${window} days with weigh-ins` : `${weight.current.count}/${window} 天有称重`}/>
       <Metric label={en ? "Weight goal" : "目标体重"} value={numberAndUnit(profile.goalWeight, "kg")} note={profile.goalDay}/>
       <Metric label={en ? "Rate of change" : "均重变化速度"} value={pace}
-        note={en ? `Goal ${goal.min.toFixed(2)}–${goal.max.toFixed(2)} kg/week loss` : `目标每周下降 ${goal.min.toFixed(2)}–${goal.max.toFixed(2)} kg`}/>
+        note={`${weightTrendCoverage(trend, language)} · ${en ? `Goal ${goal.min.toFixed(2)}–${goal.max.toFixed(2)} kg/week loss` : `目标每周下降 ${goal.min.toFixed(2)}–${goal.max.toFixed(2)} kg`}`}/>
     </dl>
     {rate !== null ? <p className="health-detail-note">{windowText(earlier)}<br/>{windowText(recent)}</p> : <p className="health-detail-note">{window === 30 ?
       (en ? "A monthly comparison needs 14 weigh-ins with at least 5 in each half." : "30 天趋势需要至少 14 天称重，且前后半段各至少 5 天。") :

@@ -95,20 +95,21 @@ export function IntakeSuggestion({ day }: { day: CalendarDayStats }) {
 }
 
 // Averages share the historical calculation and keep its coverage next to each figure.
-export function BalanceAverages({ rows, profile, day, today, steps, recentWeek, embedded = false }: {
+export function BalanceAverages({ rows, profile, day, today, steps, recentWeek, recentMonth, embedded = false }: {
   rows: Row[]; profile: Profile; day: string; today: string; steps: StepIndex;
-  recentWeek?: ReturnType<typeof historicalEnergyStats>; embedded?: boolean;
+  recentWeek?: ReturnType<typeof historicalEnergyStats>; recentMonth?: ReturnType<typeof historicalEnergyStats>; embedded?: boolean;
 }) {
   const { language, t } = useLanguage();
   const copy = energyCopy[language];
   const periods = useMemo(() => [recentWeek ?? historicalEnergyStats(rows, profile, day, today, 7, steps),
-    historicalEnergyStats(rows, profile, day, today, 30, steps)], [rows, profile, day, today, steps, recentWeek]);
+    recentMonth ?? historicalEnergyStats(rows, profile, day, today, 30, steps)], [rows, profile, day, today, steps, recentWeek, recentMonth]);
   const content = <>
-    <dl>{periods.map(({ window, estimatedDays, estimatedAverage, completeFoodDays }) => <div key={window}>
+    <dl>{periods.map(({ window, estimatedDays, estimatedAverage, manualDays, smartDays, goalStatus }) => <div key={window}>
       <dt>{language === "en" ? `${window} days` : `近 ${window} 天`}</dt>
       <dd>{balanceAmount(estimatedAverage, t)}
-        <small>{language === "en" ? `${estimatedDays}/${window} estimated · ${completeFoodDays} food logs complete` :
-          `估算覆盖 ${estimatedDays}/${window} 天 · ${completeFoodDays} 天饮食记全`}</small>
+        <small>{language === "en" ? `${estimatedDays}/${window} estimated · ${manualDays} manually complete · ${smartDays} smart complete` :
+          `估算 ${estimatedDays}/${window} 天 · 人工确认 ${manualDays} 天 · 智能确认 ${smartDays} 天`}</small>
+        {goalStatus === "provisional" && <small>{language === "en" ? "Provisional estimate" : "暂估"}</small>}
       </dd>
     </div>)}</dl>
     <p className="fine">{copy.averageNote}</p>

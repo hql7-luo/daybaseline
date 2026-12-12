@@ -90,9 +90,14 @@ function clockPattern(stamps: string[]) {
     const distance = times[next] + (next === 0 ? 1440 : 0) - times[i];
     if (distance > gap) { gap = distance; start = next; }
   }
-  const center = Math.round(times.reduce((sum, value) => sum + value + (value < times[start] ? 1440 : 0), 0) / times.length) % 1440;
-  const typical = `${String(Math.floor(center / 60)).padStart(2, "0")}:${String(center % 60).padStart(2, "0")}`;
-  return { typical, spread: 1440 - gap };
+  const rotated = [...times.slice(start), ...times.slice(0, start).map((value) => value + 1440)];
+  const label = (value: number) => {
+    const minute = Math.round(value) % 1440;
+    return `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+  };
+  const typical = label(rotated.reduce((sum, value) => sum + value, 0) / rotated.length);
+  const median = label((rotated[Math.floor((rotated.length - 1) / 2)] + rotated[Math.floor(rotated.length / 2)]) / 2);
+  return { typical, median, spread: 1440 - gap };
 }
 
 const intervalStamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -219,7 +224,9 @@ export function loggedContext(rows: Row[], profile: Profile, day: string) {
   const training = new Set(recordsOf(rows, "workout").filter(({ payload }) => inWeek(payload.day)).map(({ payload }) => payload.day));
   const weights = recordsOf(rows, "weight").filter(({ payload }) => inWeek(payload.day)).map(({ payload }) => payload.kg);
   const foodDays = protein.size;
-  const proteinTargetDays = [...protein.values()].filter((grams) => grams >= profile.protein).length;
+  const savedTargets = new Map(recordsOf(rows, "food_day").flatMap(({ payload }) =>
+    payload.target ? [[payload.day, payload.target.protein] as const] : []));
+  const proteinTargetDays = [...protein].filter(([day, grams]) => grams >= (savedTargets.get(day) ?? profile.protein)).length;
   return {
     foodDays, proteinTargetDays,
     trainingDays: training.size,

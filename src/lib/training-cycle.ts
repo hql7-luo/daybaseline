@@ -1,6 +1,7 @@
 import { sleepQuality } from "./sleep-quality.ts";
 import type { StepIndex } from "./steps.ts";
 import { calendarStats } from "./calendar.ts";
+import { proteinAdviceFloor } from "./nutrition.ts";
 import { dayIndex, isDay, shiftDay } from "./dates.ts";
 import { deficitGoal } from "./energy.ts";
 import { MUSCLES, recordsOf, workoutMuscles, type LogRow, type Muscle, type Profile, type Row, type Workout } from "./model.ts";
@@ -288,7 +289,7 @@ function foodEvidence(rows: Row[], profile: Profile, day: string, today: string,
   const compared = days.flatMap(({ day, foodComplete, targetSaved, nutritionIntake, nutritionTarget }) =>
     foodComplete && targetSaved && nutritionIntake && nutritionTarget ? [{ day, intake: nutritionIntake, target: nutritionTarget }] : []);
   const lowCalories = compared.filter(({ intake, target }) => intake.kcal < target.kcal * 0.8).length;
-  const lowProtein = compared.filter(({ intake, target }) => intake.protein < target.protein * 0.75).length;
+  const lowProtein = compared.filter(({ intake, target }) => intake.protein < proteinAdviceFloor(target.protein)).length;
   const excessiveDeficit = days.filter(({ foodComplete, shortfall }) => foodComplete && shortfall !== null
     && shortfall > deficitGoal(profile).max + 250).length;
   const selected = days.at(-1);

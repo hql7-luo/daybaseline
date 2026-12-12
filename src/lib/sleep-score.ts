@@ -1,5 +1,6 @@
 import { sleepClock, type Night, type sleepDay } from "./sleep.ts";
 
+export const SLEEP_SHORTFALL_NOTICE_MINUTES = 45;
 export const SCORE_WEIGHTS = { duration: 40, continuity: 25, regularity: 20, stages: 15 } as const;
 type Dimension = keyof typeof SCORE_WEIGHTS;
 type Stage = "core" | "deep" | "rem";
@@ -14,6 +15,7 @@ export type SleepScore = {
   covered_weight: number;
   components: Component[];
   supplement_credit_minutes: number;
+  duration_shortfall_minutes: number | null;
   continuity_source: ContinuitySource | null;
   regularity_nights: number;
   sustained_lower_stages: Stage[];
@@ -75,7 +77,8 @@ export function calculateSleepScore({
   const matchedTiming = night && Date.parse(night.end_at) > Date.parse(night.start_at)
     && previous.length >= 7 && !daily?.ambiguous && !daily?.usesExplicitMain;
   const raw: Record<Dimension, number | null> = {
-    duration: shortfall === null ? null : clamp(1 - Math.max(0, shortfall - 10) / Math.max(150, goal * .4)),
+    // A 45-minute gap costs 16 of the 40 duration points, even with strong scores elsewhere.
+    duration: shortfall === null ? null : .6 ** (shortfall / SLEEP_SHORTFALL_NOTICE_MINUTES),
     continuity: continuityFactors.length ? continuityFactors.reduce((sum, rate) => sum + rate, 0) / continuityFactors.length : null,
     regularity: matchedTiming ? timingFactor(night, previous) : null,
     // Wearable stages contribute modestly. One low reading, a higher share or fewer minutes alone cannot deduct points.
@@ -88,6 +91,6 @@ export function calculateSleepScore({
   const earned = components.reduce((sum, part) => sum + (part.points ?? 0), 0);
   const value = validMain && covered >= 65 ? Math.round(earned * 100 / covered) : null;
   return { method: "daybaseline_v1", value, rating: value === null ? null : value >= 85 ? "good" : value >= 70 ? "fair" : "low",
-    covered_weight: covered, components, supplement_credit_minutes: credit,
+    covered_weight: covered, components, supplement_credit_minutes: credit, duration_shortfall_minutes: shortfall,
     continuity_source: continuitySource, regularity_nights: previous.length, sustained_lower_stages: stageCoverage ? sustained : [] };
 }

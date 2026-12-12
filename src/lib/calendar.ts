@@ -1,5 +1,5 @@
 import { dateRangeLabel, dayIndex, monthTitle, shiftDay, weekStart } from "./dates.ts";
-import { accumulatedEnergy, deficitGoal, estimateDayEnergy, suggestedIntake } from "./energy.ts";
+import { accumulatedEnergy, deficitAverageStatus, deficitGoal, estimateDayEnergy, suggestedIntake } from "./energy.ts";
 import { assessFoodDay, foodHistory, FOOD_HISTORY_DAYS } from "./food-completeness.ts";
 import type { Language } from "./locale.ts";
 import { recordsOf, targetFromCalories, type Nutrition, type Profile, type Row, type Workout } from "./model.ts";
@@ -165,11 +165,28 @@ export function calorieBalance(day: CalendarDayStats) {
 export function historicalEnergyStats(rows: Row[], profile: Profile, day: string, today: string, window: number, steps?: StepIndex) {
   const end = day < today ? day : shiftDay(today, -1);
   const start = shiftDay(end, 1 - window);
-  const { estimated, estimatedShortfall, estimatedIncomplete, comparable, shortfall } =
+  const { days, estimated, estimatedShortfall, estimatedIncomplete, comparable, shortfall } =
     calendarStats(rows, profile, start, end, today, undefined, steps);
+  const estimatedAverage = estimatedShortfall === null || !estimated ? null : estimatedShortfall / estimated;
+  const usable = days.filter(({ shortfall }) => shortfall !== null);
+  const manualDays = usable.filter(({ foodCompletion }) => foodCompletion === "manual").length;
+  const unboundedFoodDays = usable.filter(({ kcal, uncertainKcal, kcalLowOffset, kcalHighOffset }) =>
+    kcal !== null && kcal > 0 && uncertainKcal >= kcal / 2 && kcalLowOffset === 0 && kcalHighOffset === 0).length;
+  const intakeSensitivity = (offset: "kcalLowOffset" | "kcalHighOffset") =>
+    usable.length ? usable.reduce((total, day) => total + day[offset], 0) / usable.length : null;
+  const low = intakeSensitivity("kcalLowOffset");
+  const high = intakeSensitivity("kcalHighOffset");
+  const goal = deficitGoal(profile);
+  const status = deficitAverageStatus(estimatedAverage, comparable, window, goal);
+  // An unconfirmed day or a known intake range that crosses a goal boundary cannot support a firm verdict.
+  const unstable = comparable === window && estimatedAverage !== null && low !== null && high !== null
+    && deficitAverageStatus(estimatedAverage - high, comparable, window, goal) !==
+       deficitAverageStatus(estimatedAverage - low, comparable, window, goal);
+  const goalStatus = unstable || (status !== "insufficient" && unboundedFoodDays * 2 >= window) ? "provisional" as const : status;
   return {
     start, end, window, estimatedDays: estimated, completeFoodDays: estimated - estimatedIncomplete,
-    estimatedAverage: estimatedShortfall === null || !estimated ? null : estimatedShortfall / estimated,
+    estimatedAverage, manualDays, smartDays: comparable - manualDays, unboundedFoodDays, goalStatus,
+    intakeRangeOffsets: low === null || high === null ? null : { low, high },
     confirmedDays: comparable, confirmedAverage: shortfall === null || !comparable ? null : shortfall / comparable,
   };
 }

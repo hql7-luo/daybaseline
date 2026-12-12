@@ -80,9 +80,9 @@ export function NutritionAnalytics({ records, profile, day, today, steps, flexib
     return <section className="nutrition-chart">
       <h3>{title}</h3>
       <div className="analytics-stats">
-        <div><span>{en ? "Past-day average" : "过去日期日均摄入"}</span><strong>{stats.average === null ? "—" : `${format.format(stats.average)} ${unit}`}</strong></div>
+        <div><span>{en ? "Completed-day average" : "已结束日期日均摄入"}</span><strong>{stats.average === null ? "—" : `${format.format(stats.average)} ${unit}`}</strong></div>
         <div><span>{en ? "Days with intake" : "摄入记录覆盖"}</span><strong>{stats.recorded}/{range}</strong>
-          <span>{dateRangeLabel(period.days[0].day, coverageEnd, language)}{coverageEnd === today ? (en ? " · includes today" : " · 含今天") : ""}</span></div>
+          <span>{dateRangeLabel(period.days[0].day, coverageEnd, language)}{coverageEnd === today ? (en ? " · coverage only includes today" : " · 仅覆盖率含今天") : ""}</span></div>
         <div><span>{en ? "Target met · complete days" : "目标达成 · 记全的日期"}</span><strong>{stats.complete ? `${stats.met}/${stats.complete}` : "—"}</strong></div>
       </div>
       {points.some((point) => point.values[0] !== null) ? <AnalyticsPlot points={points} unit={unit} label={title} zero axisUnit valueLabels showEmptyAxis selectedDay={selected}

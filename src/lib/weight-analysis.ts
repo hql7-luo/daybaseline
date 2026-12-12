@@ -1,7 +1,7 @@
 import type { StepIndex } from "./steps.ts";
 import { analyticsRows, mean } from "./analytics.ts";
 import { calendarStats, historicalEnergyStats } from "./calendar.ts";
-import { measuredWeightSlope, weightVariation } from "./calibration.ts";
+import { currentWeightTrend } from "./weight-trend.ts";
 import { dayIndex, isDay, shiftDay } from "./dates.ts";
 import { eventsInRange } from "./health-events.ts";
 import { deficitGoal, weeklyLossGoal } from "./energy.ts";
@@ -21,16 +21,14 @@ export function analyzeWeight(rows: Row[], profile: Profile, today: string, nigh
   const recent = stats.recent?.enough ? stats.recent.kg : null;
   const latest = stats.latest;
   const fresh = Boolean(latest && dayIndex(today) - dayIndex(latest.day) <= 5);
+  const currentTrend = currentWeightTrend(weights, today);
   const windows = ([14, 30, 90] as const).map((days) => {
-    const start = shiftDay(today, 1 - days);
-    const samples = weights.filter(({ day }) => day >= start);
-    const slope = measuredWeightSlope(samples, start, days);
-    return { days, count: samples.length, loss: slope === null ? null : -slope * 7,
-      noisy: slope !== null && weightVariation(samples, slope).elevated };
+    const { count, confidence, kgPerWeek } = currentWeightTrend(weights, today, days);
+    return { days, count, loss: kgPerWeek === null ? null : -kgPerWeek, noisy: confidence === "limited" };
   });
   const [short, medium, long] = windows;
   const enough = fresh && recent !== null && short.loss !== null && medium.loss !== null;
-  const loss = enough ? (short.loss! + medium.loss! * 2) / 3 : null;
+  const loss = currentTrend.kgPerWeek === null ? null : -currentTrend.kgPerWeek;
   const goal = weeklyLossGoal(deficitGoal(profile));
   const energy = historicalEnergyStats(source, profile, today, today, 30, steps);
   const recentHealth = healthSummary({ rows: source, profile, nights, day: today, today, window: 7,
@@ -67,13 +65,14 @@ export function analyzeWeight(rows: Row[], profile: Profile, today: string, nigh
   const wellLogged = energy.confirmedDays >= 23 && conservativeDeficit !== null && conservativeDeficit >= 150;
   const flat = enough && Math.abs(short.loss!) < .15 && Math.abs(medium.loss!) < .15;
   const plateau = flat && wellLogged && !loadShift && !noisy && !events;
-  const slower = loss !== null && short.loss! < goal.min - .1 && medium.loss! < goal.min - .1;
+  const slower = enough && short.loss! < goal.min - .1 && medium.loss! < goal.min - .1;
   const paceThreshold = recent === null ? goal.max + .1 : Math.min(goal.max + .1, recent * .01);
-  const faster = loss !== null && short.loss! > paceThreshold && medium.loss! > paceThreshold;
+  const faster = enough && short.loss! > paceThreshold && medium.loss! > paceThreshold;
   const recoveryConcern = weaker || (poorSleep && (faster || (energy.confirmedAverage ?? 0) > deficitGoal(profile).max + 200));
   const remaining = recent === null ? null : Math.max(0, recent - profile.goalWeight);
-  const status: WeightStatus = remaining === 0 && fresh ? "goal" : loss === null ? "insufficient" : plateau ? "plateau"
-    : slower ? "slow" : faster ? "fast" : loss >= goal.min - .1 && loss <= goal.max + .1 ? "on-track" : "mixed";
+  const onTrack = enough && [short.loss!, medium.loss!].every((value) => value >= goal.min - .1 && value <= goal.max + .1);
+  const status: WeightStatus = remaining === 0 && fresh ? "goal" : !enough ? "insufficient" : plateau ? "plateau"
+    : slower ? "slow" : faster ? "fast" : onTrack ? "on-track" : "mixed";
 
   // Predict a range only when both recent windows are positive and comparable.
   const speeds = [short.loss, medium.loss].filter((value): value is number => value !== null);
@@ -104,5 +103,5 @@ export function analyzeWeight(rows: Row[], profile: Profile, today: string, nigh
   if (recentHealth.food.proteinPattern) advice.push("protein");
   if (poorSleep) advice.push("sleep");
   if (!advice.length) advice.push("observe");
-  return { windows, status, goal, loss, recent, remaining, progress, forecast, deadline, energy, evidence: { noisy, events, loadShift, weaker, poorSleep, confirmedDays: energy.confirmedDays }, advice: advice.slice(0, 3) };
+  return { currentTrend, windows, status, goal, loss, recent, remaining, progress, forecast, deadline, energy, evidence: { noisy, events, loadShift, weaker, poorSleep, confirmedDays: energy.confirmedDays }, advice: advice.slice(0, 3) };
 }

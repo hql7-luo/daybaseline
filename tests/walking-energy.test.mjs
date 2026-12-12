@@ -3,8 +3,9 @@ import test from "node:test";
 import { calendarStats, historicalEnergyStats } from "../src/lib/calendar.ts";
 import { calibrateTdee } from "../src/lib/calibration.ts";
 import { shiftDay } from "../src/lib/dates.ts";
-import { accumulatedEnergy, estimateDayEnergy } from "../src/lib/energy.ts";
+import { accumulatedEnergy, dailyDeficitStatus, estimateDayEnergy } from "../src/lib/energy.ts";
 import { DEFAULT_PROFILE } from "../src/lib/model.ts";
+import { remainingCaloriesAsCarbs } from "../src/lib/nutrition.ts";
 import { estimateExtraWalking } from "../src/lib/walking-energy.ts";
 
 const today = "2026-11-30";
@@ -91,6 +92,35 @@ test("the seven-day average skips missing days and anchors to the selected compl
   assert.equal(history(recorded, today, correctedSteps).estimatedAverage, current.estimatedAverage + 39);
 });
 
+// The two overview windows share eligibility and never treat absent daily intake as zero.
+test("the 30-day average excludes today and requires comparable food coverage", () => {
+  const start = shiftDay(today, -30);
+  const earlier = food(start);
+  earlier.payload.spec.base.kcal = 1200;
+  const recorded = [food(shiftDay(start, -1)), earlier, food(yesterday), food(today)];
+  const history = (rows, day = today) => historicalEnergyStats(rows, { ...profile, smartFoodCompletion: false }, day, today, 30);
+  const stats = history(recorded);
+  const burn = estimateDayEnergy(profile, [], yesterday).total;
+  assert.deepEqual([stats.start, stats.end, stats.estimatedDays], [start, yesterday, 2]);
+  assert.equal(stats.estimatedAverage, burn - 1500);
+  assert.equal(stats.goalStatus, "provisional");
+  assert.deepEqual(history(recorded.slice(0, -1)), stats);
+  assert.equal(history(recorded, start).end, start);
+  assert.equal(history([food(today)]).goalStatus, "insufficient");
+
+  const dates = Array.from({ length: 30 }, (_, index) => shiftDay(start, index));
+  const foods = dates.map((day) => {
+    const entry = food(day);
+    entry.payload.spec.base.kcal = burn - 450;
+    return entry;
+  });
+  const marks = dates.map((day) => log("food_day", day, { complete: true }));
+  assert.equal(history(foods).estimatedDays, 30);
+  assert.equal(history(foods).goalStatus, "provisional");
+  assert.equal(history([...foods, ...marks.slice(0, -1)]).goalStatus, "provisional");
+  assert.equal(history([...foods, ...marks]).goalStatus, "met");
+});
+
 test("calibration separates only verified full step windows and never adds to a legacy baseline", () => {
   const rows = Array.from({ length: 30 }, (_, index) => {
     const day = shiftDay(today, index - 30);
@@ -126,4 +156,25 @@ test("calibration separates only verified full step windows and never adds to a 
     assert.equal(blocked.completeStepDays, window - 1);
     assert.deepEqual(blocked.suggestion, legacy.suggestion);
   }
+});
+
+
+test("optional carbohydrate allowance derives from calories left rather than carb grams or a ceiling", () => {
+  assert.equal(remainingCaloriesAsCarbs(2100, 1800), 75);
+  assert.equal(remainingCaloriesAsCarbs(2100, 2200), 0);
+  assert.equal(remainingCaloriesAsCarbs(2100, null), null);
+  assert.equal(remainingCaloriesAsCarbs(null, 1800), null);
+});
+
+test("live calorie estimates never determine deficit goal status", () => {
+  const goal = { min: 600, max: 750 };
+  const today = "2026-12-12";
+  for (const kcal of [null, -100, 670, 1200]) {
+    assert.equal(dailyDeficitStatus(kcal, true, today, today, goal), "in-progress");
+  }
+  assert.equal(dailyDeficitStatus(670, true, "2026-12-13", today, goal), "insufficient");
+  assert.equal(dailyDeficitStatus(670, false, "2026-12-11", today, goal), "provisional");
+  assert.equal(dailyDeficitStatus(670, true, "2026-12-11", today, goal), "met");
+  assert.equal(dailyDeficitStatus(1200, true, "2026-12-11", today, goal), "above");
+  assert.equal(dailyDeficitStatus(470, true, "2026-12-11", today, goal), "below");
 });

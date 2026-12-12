@@ -23,7 +23,7 @@ const common: Record<Muscle, string[]> = {
   core: ["卷腹", "悬垂举腿"],
 };
 
-type SetDraft = { key: string; weight: string; unit: WeightUnit; reps: string; rir?: Rir; warmup: boolean; note: string };
+type SetDraft = { key: string; weight: string; unit: WeightUnit | null; reps: string; recorded?: boolean; rir?: Rir; warmup: boolean; note: string };
 type MoveSeed = StrengthDefinition & { sets?: StrengthSet[]; unit?: WeightUnit };
 export type StrengthMoveDraft = {
   key: string; source?: StrengthDefinition; name: string; muscle: Muscle; mode: LoadMode | "";
@@ -40,8 +40,8 @@ const displayWeight = (number: number) => Math.round(number * 10) / 10;
 // Keep the unit and text input for each set until the draft is saved.
 function draftSet(unit: WeightUnit, source?: StrengthSet): SetDraft {
   return {
-    key: makeId(), unit: source?.unit ?? unit, weight: source?.weight == null ? "" : String(source.weight),
-    reps: source ? String(source.reps) : "", rir: source?.rir, warmup: source?.warmup ?? false, note: source?.note ?? "",
+    key: makeId(), unit: source ? source.unit : unit, recorded: !!source, weight: source?.weight == null ? "" : String(source.weight),
+    reps: source?.reps == null ? "" : String(source.reps), rir: source?.rir, warmup: source?.warmup ?? false, note: source?.note ?? "",
   };
 }
 
@@ -84,7 +84,7 @@ function moveIdentity(draft: StrengthMoveDraft, definition: Omit<StrengthDefinit
 }
 
 export function checkStrengthCounts(moves: { sets: unknown[] }[]) {
-  return moves.length <= MAX_MOVES && moves.every(({ sets }) => sets.length >= 1 && sets.length <= MAX_MOVE_SETS)
+  return moves.length <= MAX_MOVES && moves.every(({ sets }) => sets.length <= MAX_MOVE_SETS)
     && moves.reduce((count, move) => count + move.sets.length, 0) <= MAX_SESSION_SETS;
 }
 
@@ -118,9 +118,10 @@ export function saveStrengthDraft(drafts: StrengthMoveDraft[], catalog: Strength
     const sets: StrengthSet[] = [];
     for (const set of draft.sets) {
       const weight = draft.mode === "bodyweight" ? null : weightValue(set.weight);
-      const reps = Number(set.reps);
+      const reps = set.reps.trim() ? Number(set.reps) : null;
       const note = set.note.trim();
-      if (!validWeight(weight) || !Number.isInteger(reps) || reps < 1 || reps > 300 || note.length > 120) {
+      if (!validWeight(weight) || (reps !== null && (!Number.isInteger(reps) || reps < 1 || reps > 300))
+        || (reps === null && !set.recorded && weight === null && !isRir(set.rir)) || note.length > 120) {
         return { error: copy("每组次数须为 1–300，重量须为 0–2500，备注最多 120 字。",
           "Enter 1–300 reps and a weight of 0–2500 per set. Notes can have up to 120 characters.") };
       }
@@ -167,7 +168,7 @@ function SetEditor({ set, index, mode, barWeight, barUnit, removable, update, re
   const showWeight = mode !== "bodyweight";
   const weight = weightValue(set.weight);
   const actualBar = weightValue(barWeight);
-  const normalizedBar = actualBar !== null && validWeight(actualBar) && weight !== null && validWeight(weight)
+  const normalizedBar = set.unit !== null && actualBar !== null && validWeight(actualBar) && weight !== null && validWeight(weight)
     ? displayWeight(weight + toKg(actualBar, barUnit) / (set.unit === "lb" ? LB_IN_KG : 1)) : null;
   const id = `strength-set-${set.key}`;
   return <fieldset className="strength-set">
@@ -178,12 +179,13 @@ function SetEditor({ set, index, mode, barWeight, barUnit, removable, update, re
           <input id={`${id}-weight`} type="number" inputMode="decimal" min="0" max="2500" step="any" value={set.weight} placeholder="—"
             onChange={(event) => update({ weight: event.target.value })}/>
         </Field>
-        <Field label={t("单位")}><select value={set.unit} onChange={(event) => update({ unit: event.target.value as WeightUnit })}>
+        <Field label={t("单位")}><select value={set.unit ?? ""} onChange={(event) => update({ unit: event.target.value ? event.target.value as WeightUnit : null })}>
+          <option value="">{copy("未知", "Unknown")}</option>
           <UnitOptions/>
         </select></Field>
       </>}
       <Field label={copy("次数", "Reps")}>
-        <input id={id} type="number" inputMode="numeric" min="1" max="300" required value={set.reps}
+        <input id={id} type="number" inputMode="numeric" min="1" max="300" value={set.reps}
           onChange={(event) => update({ reps: event.target.value })}/>
       </Field>
     </div>
@@ -252,7 +254,7 @@ function PreviousMove({ previous, onCopy, onHistory, canCopy, draftChanged }: {
   function setsSummary(sets: StrengthSet[], start: number) {
     return <ul className="strength-last-sets">{sets.map((set, index) => <li key={start + index}>
       <span>{copy(`第 ${start + index + 1} 组`, `Set ${start + index + 1}`)}</span>
-      <strong>{shownSet(move, set, copy)} × {copy(`${set.reps} 次`, `${set.reps} reps`)}</strong>
+      <strong>{shownSet(move, set, copy)} × {set.reps === null ? copy("次数未记", "Reps unrecorded") : copy(`${set.reps} 次`, `${set.reps} reps`)}</strong>
       {set.warmup && <span>{copy("热身", "Warm-up")}</span>}
       {isRir(set.rir) && <span>RIR {set.rir === 4 ? "4+" : set.rir}</span>}
       {set.note && <span>{set.note}</span>}

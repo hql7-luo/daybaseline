@@ -6,7 +6,7 @@ import { compactDay, dateTitle, dayIndex } from "../lib/dates";
 import { useLanguage } from "./language";
 
 export type PlotPoint = {
-  day: string; values: (number | null)[]; details?: string; label?: string;
+  day: string; values: (number | null)[]; details?: string; label?: string; valueLabel?: string;
   marker?: boolean | "manual" | "automatic";
   pointColor?: string; pointStatus?: "manual" | "smart" | "review" | "live";
   axisCaption?: string; barLabel?: string; segmentLabel?: string; partial?: boolean; state?: "missing" | "future";
@@ -71,7 +71,7 @@ export function AnalyticsPlot({ points, series, unit, kind = "line", reference, 
   const formatter = new Intl.NumberFormat(en ? "en-US" : "zh-CN", { maximumFractionDigits: ["kcal", "steps", "步"].includes(unit) ? 0 : 1 });
   const fmt = (value: number) => formatter.format(value);
   const noData = en ? "No record" : "暂无记录";
-  const describe = (point: PlotPoint) => point.state ? point.details : point.values.map((value, i) =>
+  const describe = (point: PlotPoint) => point.state ? point.details : point.valueLabel ?? point.values.map((value, i) =>
     `${series[i].label} ${value === null ? noData : duration ? duration.format(value) : `${fmt(value)} ${unit}`}`).join(" · ");
   const dateText = (point: PlotPoint) => compactDay(point.day, language);
   const slotWidth = plotWidth / points.length;

@@ -25,6 +25,13 @@ export function deficitAverageStatus(value: number | null, estimatedDays: number
   return "met";
 }
 
+// Only compare completed calendar dates against the deficit goal.
+export function dailyDeficitStatus(value: number | null, comparable: boolean, day: string, today: string, goal: { min: number; max: number }) {
+  if (day === today) return "in-progress";
+  if (day > today) return "insufficient";
+  return deficitAverageStatus(value, comparable ? 1 : 0, 1, goal);
+}
+
 // One approximate conversion for displaying the goal and interpreting changes over time.
 export const KCAL_PER_KG = 7700;
 

@@ -15,6 +15,7 @@ import { number, whole } from "../lib/nutrition";
 import { sleepDuration, type Night } from "../lib/sleep";
 import { datedWeighIns } from "../lib/trends";
 import { effectiveSteps, type StepDay, type StepIndex } from "../lib/steps";
+import { dailyDeficitStatus } from "../lib/energy";
 import { stepOrigin } from "./steps";
 import { useHealthNights, type StepHistoryView } from "../lib/use-sleep";
 import { formatWorkoutDuration } from "../lib/workout-analytics";
@@ -57,7 +58,7 @@ const healthCopy = {
 };
 
 type CalendarProps = { rows: Row[]; profile: Profile; today: string; addFood: (day: string) => void };
-export type CalendarCell = { day: string; label: string; value?: string; caption?: string; trainingTags?: TrainingTag[]; foodSummary?: string; partial?: boolean; flexible?: FlexibleMealSource; flexibleTitle?: string; event?: HealthEvent["category"]; tone?: "deficit" | "surplus" | "recorded" | "training" | "sleep" | "weight" | "steps" | "missing" };
+export type CalendarCell = { day: string; label: string; value?: string; caption?: string; trainingTags?: TrainingTag[]; foodSummary?: string; partial?: boolean; flexible?: FlexibleMealSource; flexibleTitle?: string; event?: HealthEvent["category"]; tone?: "balance-in-range" | "balance-neutral" | "recorded" | "training" | "sleep" | "weight" | "steps" | "missing" };
 
 // Period totals label the dates used for each estimate.
 function EnergyFigures({ intake, target, expenditure, shortfall }: {
@@ -110,8 +111,11 @@ function balanceCell(stats: CalendarDayStats, today: string, language: Language,
   const value = whole.format(Math.abs(estimate));
   const label = [t`${t(`估算${kind}`)}，${value} 千卡`, intakeStatus(stats, language),
     energy?.unestimatedWorkouts ? energyCopy[language].trainingPartial : null].filter(Boolean).join(" · ");
-  return { day, label, value, caption: t(kind) + (shortfall === null ? "*" : ""),
-    tone: kind === "持平" ? "recorded" : kind === "缺口" ? "deficit" : "surplus" };
+  const status = dailyDeficitStatus(estimate, shortfall !== null, day, today, stats.deficitGoal);
+  const rangeLabel = status === "met" ? (language === "en" ? "In goal range" : "目标区间内")
+    : status === "below" || status === "above" ? (language === "en" ? "Outside goal range" : "目标区间外") : "";
+  return { day, label: rangeLabel ? `${label} · ${rangeLabel}` : label, value, caption: t(kind) + (shortfall === null ? "*" : ""),
+    tone: status === "met" ? "balance-in-range" : "balance-neutral" };
 }
 
 export function CalendarGrid({ days, selected, today, monthLabel, select, food = false }: {
@@ -383,13 +387,14 @@ function CalendarBalanceTrend({ days, today, selected, tags, open }: {
     const balance = energy.plotted;
     const meals = tags.filter((tag) => tag.day === day);
     const state = day > today ? "future" : balance === null ? "missing" : undefined;
+    const goalStatus = dailyDeficitStatus(balance === null ? null : -balance, entry.shortfall !== null, day, today, entry.deficitGoal);
     const pointStatus = live ? "live" : foodCompletion === "manual" || foodCompletion === "smart" ? foodCompletion : "review";
     const valueLabel = (value: number | null) => value === null ? "—" : `${whole.format(value)} kcal`;
-    return { day, values: [balance], state, pointStatus,
+    return { day, values: [balance], valueLabel: balanceAmount(balance === null ? null : -balance, t), state, pointStatus,
       marker: flexibleMarker(meals),
-      pointColor: balance === null || balance === 0 ? undefined : balance < 0 ? "var(--flexible-deficit)" : "var(--flexible-surplus)",
+      pointColor: goalStatus === "met" ? "var(--accent)" : "var(--muted)",
       details: state === "future" ? healthCopy[language].future : [
-        live ? (en ? "Live projection · full-day burn" : "实时更新 · 按全天预计消耗") : intakeStatus(entry, language),
+        live ? (en ? "In progress · estimated full-day burn" : "进行中 · 按全天预计消耗") : intakeStatus(entry, language),
         `${t("已记摄入")} ${valueLabel(kcal)}`,
         `${en ? "Estimated burn" : "估算消耗"} ${valueLabel(energy.fullDayBurn)}`,
         ...meals.map((meal) => `${t(MEAL_LABELS[meal.meal])} · ${valueLabel(meal.kcal)} · ${flexibleMarkerReason(meal, en)}`),
@@ -402,8 +407,8 @@ function CalendarBalanceTrend({ days, today, selected, tags, open }: {
     <AnalyticsPlot points={points} series={[{ label: title, color: "var(--muted)" }]} label={title} unit="kcal" zero showEmptyAxis
       calendar selectedDay={selected} onOpenDay={open} showLegend={false}/>
     <p className="fine flexible-legend">
-      <i className="balance-key" data-tone="deficit"/>{en ? "Deficit" : "缺口"}
-      <i className="balance-key" data-tone="surplus"/>{en ? "Surplus" : "盈余"}
+      <i className="balance-key" data-goal="met"/>{en ? "In goal range" : "目标区间内"}
+      <i className="balance-key" data-goal="neutral"/>{en ? "Outside goal range or provisional" : "区间外或暂估"}
       <i className="flexible-dot"/>{en ? "Flexible Meal" : "放纵餐"}
     </p>
     <p className="fine">{en ? "Solid points are manually complete; outlined points are smart-confirmed; faded points are incomplete. Dotted outlines mark live values." :

@@ -15,13 +15,15 @@ export type Snapshot = {
   demoSteps?: StepDay[];
 };
 
+const SAMPLE_VERSION = 5;
+
 export const emptySnapshot = (): Snapshot => ({ rows: {}, pending: [], conflicts: {}, cursor: 0, pulled: false });
 
 export function initialSnapshot(scope: string, today: string) {
   const snapshot = emptySnapshot();
   if (scope === "guest") {
     for (const row of sampleRows(today)) snapshot.rows[rowKey(row)] = row;
-    snapshot.sampleVersion = 4;
+    snapshot.sampleVersion = SAMPLE_VERSION;
     snapshot.sampleDay = today;
   }
   return snapshot;
@@ -32,7 +34,7 @@ export function updateExamples(saved: Snapshot, scope: string, today: string) {
   if (scope !== "guest" || saved.pending.length || saved.demoSteps?.length) return saved;
   const rows = Object.values(saved.rows);
   if (!rows.length || rows.some((row) => !row.sample)) return saved;
-  if ((saved.sampleVersion ?? 0) >= 4 && (!saved.sampleDay || saved.sampleDay === today)) return saved;
+  if (!saved.sampleDay || ((saved.sampleVersion ?? 0) >= SAMPLE_VERSION && saved.sampleDay === today)) return saved;
   const examples = initialSnapshot(scope, today);
   return { ...saved, rows: examples.rows, sampleVersion: examples.sampleVersion, sampleDay: examples.sampleDay };
 }

@@ -107,6 +107,23 @@ test("sleep score normalizes known components and suppresses scores with sparse 
   assert.equal(past.covered_weight, 0);
 });
 
+test("sleep duration reduces the score and drives the same finding and advice", () => {
+  const earlier = Array.from({ length: 13 }, (_, index) => sample(index + 1));
+  const stageMinutes = { core_minutes: 225, deep_minutes: 72, rem_minutes: 108 };
+  const full = sleepQuality([sample(0, { awake_minutes: 10 }), ...earlier], profile, [], day);
+  const short = sleepQuality([sample(0, { awake_minutes: 10, asleep_minutes: 405, ...stageMinutes }), ...earlier], profile, [], day);
+  assert.equal(full.score.value, 100);
+  assert.equal(full.score.rating, "good");
+  assert.equal(short.score.covered_weight, full.score.covered_weight);
+  assert.equal(short.score.duration_shortfall_minutes, 45);
+  assert.equal(short.score.components.find(({ dimension }) => dimension === "duration").points, 24);
+  assert.equal(short.score.value, 84);
+  assert.equal(short.score.rating, "fair");
+  assert.ok(short.findings.includes("short-night"));
+  const advice = sleepGuidance(short, false, new Date(day + "T20:00:00Z"));
+  assert.match(advice[0].zh, /少约 45 分/);
+});
+
 test("scoring separates split sleep, vitals, and sustained deep-sleep changes", () => {
   const weak = Array.from({ length: 7 }, (_, offset) => sample(offset, { deep_minutes: 45, core_minutes: 285 }));
   const short = sample(0, { asleep_minutes: 390, deep_minutes: 40, core_minutes: 245, rem_minutes: 105 });

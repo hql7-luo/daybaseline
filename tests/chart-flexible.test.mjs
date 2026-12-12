@@ -39,7 +39,7 @@ test("training duration groups known muscles while weekly strength counts only u
   ]);
 });
 
-test("optional next date stays seven days after the last meal, including overdue or limited data", () => {
+test("optional next date follows the saved weekly frequency", () => {
   const day = "2026-12-02";
   const food = { kind: "food", id: "logged-food", payload: { day, meal: "snack", name: "Example", amount: 1, unit: "serving" } };
   const [tag] = flexibleMealChange([food], day, "snack", true, undefined, undefined, "automatic");
@@ -49,11 +49,18 @@ test("optional next date stays seven days after the last meal, including overdue
   assert.deepEqual(changed.payload.evidence.signals, []);
   const after = flexibleMealOverview([food, changed], "2026-12-12");
   assert.equal(after.daysSince, 10);
-  assert.deepEqual(flexibleMealPlan(after, "2026-12-12"), {
+  assert.deepEqual(flexibleMealPlan(after, "2026-12-12", 1), {
     referenceDate: "2026-12-09", intervalDays: 7, referenceReached: true, code: "reference_only", basis: "interval_only",
   });
-  assert.equal(flexibleMealPlan(after, "2026-12-12", {
+  assert.equal(flexibleMealPlan(after, "2026-12-12", 1, {
     planning: { short: -600, long: -2500, recovery: false, weight: "slow" },
   }).referenceDate, "2026-12-09");
-  assert.equal(flexibleMealPlan(flexibleMealOverview([], day), day).referenceDate, null);
+  assert.equal(flexibleMealPlan(after, "2026-12-12", 2).referenceDate, "2026-12-06");
+  assert.equal(flexibleMealPlan(after, "2026-12-12", 7).referenceDate, "2026-12-03");
+  for (const disabled of [undefined, null, 0, -1, 7.5]) {
+    const plan = flexibleMealPlan(after, day, disabled);
+    assert.equal(plan.referenceDate, null);
+    assert.equal(plan.intervalDays, null);
+  }
+  assert.equal(flexibleMealPlan(flexibleMealOverview([], day), day, 1).referenceDate, null);
 });

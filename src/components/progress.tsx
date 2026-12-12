@@ -2,14 +2,15 @@
 
 import type { StepIndex } from "../lib/steps";
 import { useLanguage } from "./language";
-import type { Translate } from "../lib/locale";
+import { analyticsRows } from "../lib/analytics";
 import { useState } from "react";
 import type { CalibrationResult } from "../lib/calibration";
 import { compactDay } from "../lib/dates";
 import type { LogRow, Profile, Row } from "../lib/model";
 import { number } from "../lib/nutrition";
 import { DEMO_EDITION } from "../lib/public-config";
-import { trend, trendReview } from "../lib/trends";
+import { datedWeighIns, trend, trendReview } from "../lib/trends";
+import { currentWeightTrend, weightTrendCoverage, weightTrendLabel } from "../lib/weight-trend";
 import { Button, CardHead, Empty, ErrorText, Field, IconButton, Modal } from "./ui";
 import { WeightPlot } from "./weight-plot";
 import type { SleepView } from "../lib/use-sleep";
@@ -45,12 +46,6 @@ export function WeightModal({ today, date, initial, save, close }: {
   </Modal>;
 }
 
-function rateText(rate: number | null, t: Translate) {
-  if (rate === null) return t("数据不足");
-  if (Math.abs(rate) < 0.05) return t("持平");
-  return t`${t(rate > 0 ? "下降" : "上升")} ${number.format(Math.abs(rate))} kg/周`;
-}
-
 export function ProgressPage({ today, rows, records, profile, sleep, add, edit, remove, confirm, confirmCalibration, restoreCalibration, steps }: {
   today: string; rows: LogRow<"weight">[]; records: Row[]; profile: Profile; sleep: SleepView; add: () => void; edit: (row: LogRow<"weight">) => void;
   remove: (row: LogRow<"weight">) => void; confirm: (day: string) => Promise<void>;
@@ -62,8 +57,9 @@ export function ProgressPage({ today, rows, records, profile, sleep, add, edit, 
   const [visible, setVisible] = useState(12);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const actual = rows.map(({ payload }) => payload);
+  const actual = datedWeighIns(analyticsRows(records));
   const stats = trend(actual, today, profile);
+  const currentTrend = currentWeightTrend(actual, today);
   const realWeights = rows.filter((row) => !row.sample);
   const exampleReview = DEMO_EDITION && !realWeights.length && rows.some((row) => row.sample);
   const review = trendReview(exampleReview ? actual : realWeights.map(({ payload }) => payload), today, profile);
@@ -88,7 +84,8 @@ export function ProgressPage({ today, rows, records, profile, sleep, add, edit, 
           <small>{stats.latest ? t`${compactDay(stats.latest.day, language)} 实测` : t("设置体重")}</small></div>
         <div><span>{t("7 日平均")}</span><strong>{stats.recent ? number.format(stats.recent.kg) : "—"} <small>kg</small></strong>
           <small>{stats.recent ? t`近 7 天记录 ${stats.recent.coverage} 次` : t("等待记录")}</small></div>
-        <div><span>{language === "en" ? "Recent weekly averages" : "最近两周均重变化"}</span><strong className="rate-value">{rateText(stats.rate, t)}</strong><small>{t("对比最近两个 7 天")}</small></div>
+        <div><span>{language === "en" ? "Current weight trend" : "近期体重趋势"}</span><strong className="rate-value">{weightTrendLabel(currentTrend.kgPerWeek, language)}</strong>
+          <small>{weightTrendCoverage(currentTrend, language)}</small></div>
         <div><span>{t("距离")} {number.format(profile.goalWeight)} kg</span><strong>{number.format(stats.remaining)} <small>kg</small></strong>
           <small>{stats.latest && stats.remaining === 0 ? t("已达到目标体重") : t`目标日期 ${compactDay(profile.goalDay, language, true)}`}</small></div>
       </div>
@@ -106,7 +103,7 @@ export function ProgressPage({ today, rows, records, profile, sleep, add, edit, 
             <summary>{t("14 天趋势复盘")}</summary>
             {!review ? <p className="muted">{t("首次录入实际体重后，开始计算第一个 14 天周期。")}</p> :
               <>
-                {review.day ? <p>{t("上次评估")} {compactDay(review.day, language)} · {rateText(review.rate, t)}</p> :
+                {review.day ? <p>{t("上次评估")} {compactDay(review.day, language)} · {weightTrendLabel(review.rate === null ? null : -review.rate, language)}</p> :
                   <p className="muted">{t("正在积累第一个周期的体重记录。")}</p>}
                 {!exampleReview && reviewDirection !== 0 && <div className="review-suggestion">
                   <p>{language === "en"

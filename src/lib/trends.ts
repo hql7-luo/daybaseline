@@ -1,4 +1,5 @@
 import { trainingSessions } from "./training-load.ts";
+import { currentWeightTrend } from "./weight-trend.ts";
 import { deficitGoal, weeklyLossGoal } from "./energy.ts";
 import { dayIndex, isDay, shiftDay, weekStart } from "./dates.ts";
 import { MUSCLES, recordsOf, workoutMuscles, type Muscle, type Profile, type Row, type Workout } from "./model.ts";
@@ -30,16 +31,15 @@ function windowStats(rows: WeighIn[], end: string) {
   };
 }
 
-function weeklyChange(earlier: ReturnType<typeof windowStats>, later: ReturnType<typeof windowStats>) {
-  if (!earlier?.enough || !later?.enough) return null;
-  return (earlier.kg - later.kg) * 7 / (later.center - earlier.center);
+function supportedLoss(estimate: ReturnType<typeof currentWeightTrend>) {
+  return estimate.confidence === "supported" && estimate.kgPerWeek !== null ? -estimate.kgPerWeek : null;
 }
 
 export function trend(rows: WeighIn[], today: string, profile: Profile) {
   const sorted = rows.filter(({ day }) => day <= today).sort((a, b) => a.day.localeCompare(b.day));
   const latest = sorted.at(-1);
   const recent = windowStats(sorted, today);
-  const rate = weeklyChange(windowStats(sorted, shiftDay(today, -7)), recent);
+  const rate = supportedLoss(currentWeightTrend(sorted, today));
   const current = latest?.kg ?? profile.weight;
   const remaining = Math.max(0, current - profile.goalWeight);
   let eta: string | null = null;
@@ -62,10 +62,8 @@ export function trendReview(rows: WeighIn[], today: string, profile: Profile) {
   const cycle = Math.floor((dayIndex(today) - dayIndex(first.day) + 1) / 14);
   if (cycle < 1) return { next: shiftDay(first.day, 13), day: null, rate: null, adjustment: 0 };
   const day = shiftDay(first.day, cycle * 14 - 1);
-  const current = windowStats(sorted, day);
-  const prior = windowStats(sorted, shiftDay(day, -7));
-  const rate = weeklyChange(prior, current);
-  const before = weeklyChange(windowStats(sorted, shiftDay(day, -14)), prior);
+  const rate = supportedLoss(currentWeightTrend(sorted, day, 14));
+  const before = supportedLoss(currentWeightTrend(sorted, shiftDay(day, -7), 14));
   const goal = weeklyLossGoal(deficitGoal(profile));
   let adjustment = 0;
   if (rate !== null && before !== null && day !== profile.handledReview) {

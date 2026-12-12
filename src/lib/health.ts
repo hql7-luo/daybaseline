@@ -3,11 +3,13 @@ import { deficitGoal, weeklyLossGoal } from "./energy.ts";
 import { calendarStats, historicalEnergyStats, type CalendarDayStats } from "./calendar.ts";
 import { dayIndex, shiftDay } from "./dates.ts";
 import { recordsOf, type Nutrition, type Profile, type Row } from "./model.ts";
+import { proteinAdviceFloor } from "./nutrition.ts";
 import { scale, sum } from "./nutrition.ts";
 import { sleepClock, sleepTrend, type Night } from "./sleep.ts";
 import { compareWorkingPerformance, documentedStrength, progressionTrend, sessionVolume, strengthHistorySetup, workingSets,
   type StrengthEntry } from "./strength.ts";
-import { trend as weightTrend, type WeighIn } from "./trends.ts";
+import { datedWeighIns, type WeighIn } from "./trends.ts";
+import { currentWeightTrend } from "./weight-trend.ts";
 
 export const HEALTH_WINDOWS = [1, 7, 30] as const;
 export type HealthWindow = typeof HEALTH_WINDOWS[number];
@@ -37,7 +39,8 @@ function summarizeFood(rows: Row[], days: CalendarDayStats[], profile: Profile, 
   const proteinDeltas = complete.map(({ nutritionIntake, nutritionTarget }) =>
     nutritionIntake!.protein - (nutritionTarget?.protein ?? profile.protein));
   const proteinMet = proteinDeltas.filter((delta) => delta >= 0).length;
-  const proteinBelow = proteinDeltas.filter((delta) => delta <= -5).length;
+  const proteinBelow = complete.filter(({ nutritionIntake, nutritionTarget }) =>
+    nutritionIntake!.protein < proteinAdviceFloor(nutritionTarget?.protein ?? profile.protein)).length;
   const estimatedEntries = recordsOf(rows, "food").filter(({ payload }) => inRange(payload.day, days[0].day, end)
     && payload.spec && (payload.estimatedPortion || payload.photoRange || payload.spec.source === "estimate")).length;
   const average = (select: (day: CalendarDayStats) => Nutrition) => shown.length
@@ -59,16 +62,6 @@ function summarizeFood(rows: Row[], days: CalendarDayStats[], profile: Profile, 
   };
 }
 
-// Give each date at most one weigh-in, including when older records are imported twice.
-function distinctWeights(rows: Row[], end: string): WeighIn[] {
-  const dates = new Map<string, WeighIn>();
-  const weighIns = recordsOf(rows, "weight").sort((a, b) => b.cursor - a.cursor || b.revision - a.revision);
-  for (const { payload } of weighIns) {
-    if (payload.day <= end && Number.isFinite(payload.kg) && payload.kg > 0 && !dates.has(payload.day)) dates.set(payload.day, payload);
-  }
-  return [...dates.values()];
-}
-
 type WeightWindow = { start: string; end: string; count: number; average: number | null; center: number | null };
 function weightWindow(weights: WeighIn[], start: string, end: string): WeightWindow {
   const recorded = weights.filter(({ day }) => inRange(day, start, end));
@@ -76,19 +69,22 @@ function weightWindow(weights: WeighIn[], start: string, end: string): WeightWin
 }
 
 function summarizeWeight(rows: Row[], profile: Profile, start: string, end: string, days: HealthWindow) {
-  const weights = distinctWeights(rows, end);
+  const weights = datedWeighIns(rows).filter(({ day }) => day <= end);
   const weekly = (to: string) => {
     const recent = weightWindow(weights, shiftDay(to, -6), to);
     const earlier = weightWindow(weights, shiftDay(to, -13), shiftDay(to, -7));
-    const rate = recent.count >= 4 && earlier.count >= 4 ? weightTrend(weights, to, profile).rate : null;
-    return { recent, earlier, rate };
+    const trend = currentWeightTrend(weights, to, 14);
+    const rate = recent.count >= 4 && earlier.count >= 4 && trend.confidence === "supported" && trend.kgPerWeek !== null
+      ? -trend.kgPerWeek : null;
+    return { recent, earlier, rate, trend };
   };
   const month = () => {
     const earlier = weightWindow(weights, start, shiftDay(end, -15));
     const recent = weightWindow(weights, shiftDay(end, -14), end);
     const covered = earlier.count >= 5 && recent.count >= 5 && earlier.count + recent.count >= 14;
-    const rate = covered ? (earlier.average! - recent.average!) * 7 / (recent.center! - earlier.center!) : null;
-    return { earlier, recent, rate };
+    const trend = currentWeightTrend(weights, end, 30);
+    const rate = covered && trend.confidence === "supported" && trend.kgPerWeek !== null ? -trend.kgPerWeek : null;
+    return { earlier, recent, rate, trend };
   };
   const trailing = weekly(end);
   const preceding = weekly(shiftDay(end, -7));

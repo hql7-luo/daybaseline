@@ -264,8 +264,8 @@ html[data-theme="dark"] .calendar-page {
 .calendar-balance-trend .analytics-mark-point[data-point-status="live"] { stroke-dasharray: 2 1; }
 .calendar-balance-trend .analytics-mark-point[data-point-status="review"] { opacity: .43; }
 .balance-key { width: .5rem; height: .5rem; border-radius: 50%; }
-.balance-key[data-tone="deficit"] { background: var(--flexible-deficit); }
-.balance-key[data-tone="surplus"] { background: var(--flexible-surplus); }
+.balance-key[data-goal="met"] { background: var(--accent); }
+.balance-key[data-goal="neutral"] { background: var(--muted); }
 .nutrition-chart + .nutrition-chart { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
 .nutrition-chart h3 { margin: 0 0 8px; }
 

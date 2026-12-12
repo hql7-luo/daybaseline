@@ -4,7 +4,7 @@ import { flexibleMeals } from "./flexible-meals.ts";
 import { healthSummary, focusHealth, type HealthSummary } from "./health.ts";
 import { mealFoodPool, mealPortions } from "./meal-plan.ts";
 import { MEAL_LABELS, recordsOf, type FoodDraft, type Meal, type Nutrition, type Profile, type Row } from "./model.ts";
-import { foodTotals, MACROS, number, portionText, sum, whole, type Macro } from "./nutrition.ts";
+import { foodTotals, MACROS, number, portionText, proteinAdviceFloor, sum, whole, type Macro } from "./nutrition.ts";
 import { sleepGuidance, sleepQuality } from "./sleep-quality.ts";
 import { hasRecoveryLoad, precedingMainStreak, trainingSessions } from "./training-load.ts";
 import { translate } from "./locale.ts";
@@ -77,7 +77,7 @@ function foodChoice(rows: Row[], day: string, meal: Meal, needs: Macro[], gap: N
 function nutritionReferences(intake: Nutrition, target: Nutrition) {
   const gap = { kcal: target.kcal - intake.kcal, protein: target.protein - intake.protein,
     carbs: target.carbs - intake.carbs, fat: target.fat - intake.fat };
-  return { gap, proteinNearGoal: intake.protein >= target.protein * .95,
+  return { gap, proteinNearGoal: intake.protein >= proteinAdviceFloor(target.protein),
     carbGap: gap.carbs >= Math.max(35, target.carbs * .25), fatGap: gap.fat >= Math.max(15, target.fat * .25) };
 }
 

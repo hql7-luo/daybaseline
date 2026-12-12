@@ -157,21 +157,23 @@ export function sampleRows(today: string): Row[] {
     } });
   }
 
-  // A gradual fictional trend with ordinary variation, sampled on most weekdays.
+  // Keep recent fictional weigh-ins on one gradual trend across both calibration windows.
   for (let offset = 89; offset >= 0; offset--) {
     if (offset % 7 === 2 || offset % 7 === 6 || offset === 1) continue;
     const day = shiftDay(today, -offset);
-    const noise = Math.sin(offset * 1.37) * .27 + Math.cos(offset / 4.5) * .22;
-    const kg = Math.round((74.6 + offset * .041 + noise) * 10) / 10;
+    const older = Math.max(0, offset - 30);
+    const drift = Math.min(offset, 30) * (.13 / 7) + older * .041;
+    const variation = Math.sin(offset * 1.37) * (.01 + Math.min(1, older / 7) * .26);
+    const kg = Math.round((74.6 + drift + variation) * 100) / 100;
     add({ kind: "weight", id: day, payload: { day, kg } });
   }
 
   return [...rows, ...sampleStrengthRows(today), ...sampleFoodPresets()];
 }
 
-// Use a separate, entirely fictional set of complete days to demonstrate the calibration.
-export function sampleCalibrationRows(today: string): Row[] {
-  const rows = sampleRows(today).filter(({ kind }) => kind === "weight" || kind === "workout");
+// Reuse the visible fictional weigh-ins and workouts, then add complete example food days.
+export function sampleCalibrationRows(today: string, visible = sampleRows(today)): Row[] {
+  const rows = visible.filter(({ kind, sample }) => sample && (kind === "weight" || kind === "workout"));
   const food = CATALOG.find(({ name }) => name === "鸡胸肉（熟）")!;
   for (let offset = 1; offset <= 30; offset++) {
     const day = shiftDay(today, -offset);

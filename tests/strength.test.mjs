@@ -15,7 +15,7 @@ test("paired dumbbells use the original per-hand input and compare across units"
   const before = sets(press, 60, "lb", 8);
   const after = sets(press, 27.2, "kg", 9);
   assert.equal(dualWeight(60, "lb"), "60 lb (27.2 kg)");
-  assert.equal(dualWeight(30, "kg"), "30 kg (66.1 lb)");
+  assert.equal(dualWeight(30, "kg"), "66.1 lb (30 kg)");
   assert.ok(sameLoad(toKg(60, "lb"), 27.2));
   assert.equal(sessionVolume(before), toKg(60, "lb") * 16);
   assert.deepEqual(compareStrength(after, before), { direction: "up", metric: "reps", delta: 1 });
