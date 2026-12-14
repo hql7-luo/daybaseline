@@ -20,7 +20,7 @@ const bundle = await build({
   },
 });
 const reset = await readFile(path.join(project, "node_modules/tailwindcss/preflight.css"), "utf8");
-const cssFiles = ["globals.css", "analytics.css", "training-editor.css", "strength-insights.css", "health-advice.css", "training-cycle.css"];
+const cssFiles = ["globals.css", "analytics.css", "training-editor.css", "strength-insights.css", "health-advice.css", "training-cycle.css", "daybaseline.css"];
 const style = (await Promise.all(cssFiles.map((name) => readFile(path.join(project, "src/app", name), "utf8"))))
   .join("\n").replace(/^@import .*?;$/gm, "");
 const icon = await readFile(path.join(project, "public/icon-192.png"));

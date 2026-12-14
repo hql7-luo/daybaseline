@@ -10,7 +10,7 @@ const today = "2026-11-28";
 const date = (back) => shiftDay(today, -back);
 const row = (kind, payload, id, revision = 0) => ({ kind, id, payload, revision, cursor: revision });
 const workout = (id, back, muscles = [], options = {}) => row("workout", {
-  day: date(back), kind: "strength", muscles, exercises: [], time: 0, minutes: null, note: "", ...options,
+  day: date(back), kind: "strength", muscles, exercises: [], time: 0, minutes: 45, note: "", ...options,
 }, id);
 const advice = (overrides = {}, checkIn = {}) => recommendTraining({ rows: [], nights: [], day: today, today,
   profile: { ...DEFAULT_PROFILE, trainingCycle: { checkIns: { [today]: checkIn } } }, ...overrides });
@@ -32,7 +32,7 @@ test("rotation reads actual LA dates and ignores rest, cardio, and future workou
 });
 
 test("daily duplicates do not start another round, while distinct sessions follow their actual time", () => {
-  const rows = [workout("extra", 0, ["arms"], { time: 40 }), workout("chest", 0, ["chest"], { time: 10 }),
+  const rows = [workout("extra", 0, ["arms"], { time: 40, note: "Rotation extra" }), workout("chest", 0, ["chest"], { time: 10 }),
     workout("legs", 0, ["legs"], { time: 35 }), workout("back", 0, ["back"], { time: 20 }),
     workout("shoulders", 0, ["shoulders"], { time: 30 }), workout("repeat", 0, ["chest"], { time: 45 })];
   const cycle = trainingCycle(rows, today);
@@ -279,7 +279,11 @@ test("training status shows distinct actual muscles and separates accessory and 
   assert.deepEqual(unknown.completed.muscles, []);
 
   const profile = { ...DEFAULT_PROFILE, trainingCycle: { extraMuscles: ["back", "core"] } };
-  const extra = workout("dedicated-extra", 0, ["back", "core"], { minutes: 45 });
+  const automatic = workout("back-plus-core", 0, ["back", "core"], { minutes: 45 });
+  const inferred = advice({ rows: [...fourSlots(), automatic], profile });
+  assert.deepEqual(inferred.completed.muscles, ["back"]);
+  assert.deepEqual(inferred.accessoryMuscles, ["core"]);
+  const extra = workout("dedicated-extra", 0, ["back", "core"], { minutes: 45, note: "Rotation extra" });
   const rows = [...fourSlots(), extra, { ...extra, id: "duplicate-extra" }];
   const actualExtra = advice({ rows, profile });
   assert.equal(actualExtra.advice, "completed");

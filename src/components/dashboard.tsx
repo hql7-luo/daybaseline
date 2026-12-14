@@ -427,7 +427,7 @@ function Budget({ day, records, profile, today, onFoodComplete, steps, flexibleD
 }
 
 // Reuse the optional reminder slot. Dismissals are scoped to the account and the reviewed data.
-function YesterdayFoodReminder({ records, profile, today, scope, complete, openDay, steps }: {
+export function YesterdayFoodReminder({ records, profile, today, scope, complete, openDay, steps }: {
   records: Row[]; profile: Profile; today: string; scope: string; steps: StepIndex;
   complete: (day: string) => Promise<boolean>; openDay: (day: string) => void;
 }) {
@@ -475,12 +475,12 @@ function YesterdayFoodReminder({ records, profile, today, scope, complete, openD
 }
 
 export function Dashboard({ today, profile, dayStats, records, foods, workouts, onFood, stepHistory, correctSteps,
-  onWeight, onFoodComplete, onFoodEdit, onFoodDelete, onWorkoutEdit, onWorkoutDelete, overviewHealth, accountScope, confirmYesterday, openDay, nights, sleepCurrent }: {
+  onWeight, onFoodComplete, onFoodEdit, onFoodDelete, onWorkoutEdit, onWorkoutDelete, overviewHealth, accountScope, nights, sleepCurrent }: {
   today: string; profile: Profile; dayStats: CalendarDayStats; records: Row[]; nights: Night[]; sleepCurrent: boolean;
   stepHistory: StepHistoryView; correctSteps: (row: StepDay, value: number | null) => Promise<void>;
   foods: LogRow<"food">[]; workouts: LogRow<"workout">[];
   onFood: () => void; onWeight: () => void; onFoodComplete: (complete: boolean) => void;
-  overviewHealth: ReactNode; accountScope: string; confirmYesterday: (day: string) => Promise<boolean>; openDay: (day: string) => void;
+  overviewHealth: ReactNode; accountScope: string;
   onFoodEdit: (row: LogRow<"food">) => void; onFoodDelete: (row: LogRow<"food">) => void;
   onWorkoutEdit: (row: LogRow<"workout">) => void; onWorkoutDelete: (row: LogRow<"workout">) => void;
 }) {
@@ -511,7 +511,6 @@ export function Dashboard({ today, profile, dayStats, records, foods, workouts, 
 
   return <div className="dashboard-overview">
     <Budget flexibleDay={dailyTags.length > 0} day={dayStats} records={records} profile={profile} today={today} onFoodComplete={onFoodComplete} steps={stepHistory.byDay} foods={dailyFoods}/>
-    {isToday && <YesterdayFoodReminder key={accountScope} records={records} profile={profile} today={today} scope={accountScope} steps={stepHistory.byDay} complete={confirmYesterday} openDay={openDay}/>}
     {overviewHealth}
     <div className="dashboard-grid">
     <div className="dashboard-column">

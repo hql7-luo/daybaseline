@@ -73,7 +73,7 @@ test("Activity duration counts each session once and separates unmeasured durati
   const sample = { ...workout("sample", "basketball", 200), sample: true };
   const stats = workoutAnalytics([sample, workout("lift-a", "strength", 42, ["back"]),
     workout("lift-b", "strength", 18, ["back"]), workout("bike", "cycling", null)], today, 7);
-  assert.deepEqual(stats.buckets.at(-1).minutes, [60, 0, 0, 0, 0]);
+  assert.deepEqual(stats.buckets.at(-1).minutes, [42, 18, 0, 0, 0]);
   assert.equal(stats.buckets.at(-1).untimed, 1);
   assert.equal(stats.week, 1);
   assert.equal(stats.muscles.find(({ muscle }) => muscle === "back").days, 1);

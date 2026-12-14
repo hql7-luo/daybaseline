@@ -6,7 +6,7 @@ import { mealFoodPool, mealPortions } from "./meal-plan.ts";
 import { MEAL_LABELS, recordsOf, type FoodDraft, type Meal, type Nutrition, type Profile, type Row } from "./model.ts";
 import { foodTotals, MACROS, number, portionText, proteinAdviceFloor, sum, whole, type Macro } from "./nutrition.ts";
 import { sleepGuidance, sleepQuality } from "./sleep-quality.ts";
-import { hasRecoveryLoad, precedingMainStreak, trainingSessions } from "./training-load.ts";
+import { precedingMainStreak, trainingSessions } from "./training-load.ts";
 import { translate } from "./locale.ts";
 import type { Night } from "./sleep.ts";
 import type { StepIndex } from "./steps.ts";
@@ -81,11 +81,16 @@ function nutritionReferences(intake: Nutrition, target: Nutrition) {
     carbGap: gap.carbs >= Math.max(35, target.carbs * .25), fatGap: gap.fat >= Math.max(15, target.fat * .25) };
 }
 
-export function nutritionAdvice(rows: Row[], days: CalendarDayStats[], day: string, now: Date, hunger?: Hunger) {
+function trainingThrough(rows: Row[], day: string) {
+  return trainingSessions(recordsOf(rows, "workout").map(({ payload }) => payload).filter((workout) => workout.day <= day));
+}
+
+export function nutritionAdvice(rows: Row[], days: CalendarDayStats[], day: string, now: Date, hunger?: Hunger,
+  sessions = trainingThrough(rows, day)) {
   const current = days.find((entry) => entry.day === day);
   const recorded = new Set(recordsOf(rows, "food").filter(({ payload }) => payload.day === day).map(({ payload }) => payload.meal));
   const workouts = recordsOf(rows, "workout").map(({ payload }) => payload).filter((workout) => workout.day === day);
-  const loaded = workouts.some((entry) => hasRecoveryLoad({ ...entry, exercises: entry.exercises ?? [] }));
+  const loaded = sessions.recoveryDays.has(day);
   const comparable = days.filter((entry) => entry.day < day && entry.foodComplete && entry.nutritionTarget && entry.nutritionIntake);
   const lowDays = Object.fromEntries(MACROS.map((macro) => [macro, comparable.filter((entry) =>
     entry.nutritionTarget![macro] - entry.nutritionIntake![macro] >= thresholds[macro]).length]));
@@ -108,8 +113,7 @@ export function nutritionAdvice(rows: Row[], days: CalendarDayStats[], day: stri
   const sustainedCardio = workouts.some(({ kind, minutes, intensity }) =>
     ["basketball", "running", "cycling", "incline", "treadmill", "other"].includes(kind)
     && (minutes ?? 0) >= (intensity === "vigorous" ? 60 : 75));
-  const finishedStrength = workouts.some((workout) => workout.kind === "strength"
-    && hasRecoveryLoad({ ...workout, exercises: workout.exercises ?? [] }));
+  const finishedStrength = sessions.recovery.some(workout => workout.kind === "strength" && workout.day === day);
   const strengthCarbGap = finishedStrength && gap.carbs >= Math.max(50, target.carbs * .3);
   const regularMeal = meal !== null && meal !== "snack";
   const needs: Macro[] = [];
@@ -230,12 +234,10 @@ export function dailyHealthAdvice({ rows, profile, nights, day, today, now, step
   const pastDay = day < today;
   const nutritionDays = nutritionAvailable && day <= today
     ? calendarStats(filtered, profile, currentDay ? shiftDay(day, -7) : day, day, today, now, steps).days : [];
-  const nutrition = currentDay && nutritionDays.length ? nutritionAdvice(filtered, nutritionDays, day, now, hunger) : null;
+  const sessions = trainingThrough(filtered, day);
+  const nutrition = currentDay && nutritionDays.length ? nutritionAdvice(filtered, nutritionDays, day, now, hunger, sessions) : null;
   const nutritionLine = pastDay ? historicalNutritionLine(nutritionDays[0]) : nutrition?.line;
-  const sessions = trainingSessions(recordsOf(filtered, "workout").map(({ payload }) => ({ ...payload, exercises: payload.exercises ?? [] }))
-    .filter((workout) => workout.day <= day));
-  const loadedWork = sessions.recovery;
-  const loaded = loadedWork.some((workout) => workout.day === day);
+  const loaded = sessions.recoveryDays.has(day);
   const sleepLines = sleep ? sleepGuidance(sleep, loaded, now) : [];
   const important: AdviceLine[] = sleepLines.filter((item) => item.actionable)
     .map((item) => ({ ...item, category: item.code === "vitals" ? "recovery" : "sleep", score: sleepScore[item.code] ?? 50 }));
@@ -248,7 +250,7 @@ export function dailyHealthAdvice({ rows, profile, nights, day, today, now, step
   if (other) important.push(other);
   if (nutritionLine) important.push(nutritionLine);
   if (currentDay || (pastDay && loaded)) {
-    const mainDays = new Set(sessions.main.filter((workout) => loadedWork.includes(workout)).map(({ day }) => day));
+    const mainDays = new Set([...sessions.mainDays].filter(date => sessions.recoveryDays.has(date)));
     const streak = precedingMainStreak(mainDays, mainDays.has(day) ? shiftDay(day, 1) : day);
     if (streak >= 3) {
       important.push({ category: "recovery", code: "strength-recovery", score: 83,

@@ -106,8 +106,9 @@ export function monthlyReview(rows: Row[], profile: Profile, nights: Night[], mo
   const weighIns = datedWeighIns(source).filter(({ day }) => day >= from && day <= end);
   const kg = mean(weighIns.map(({ kg }) => kg));
   const nightsInMonth = nights.filter(({ day }) => day >= from && day <= end);
-  const workouts = recordsOf(source, "workout").filter(({ payload }) => payload.day >= from && payload.day <= end);
-  const classified = trainingSessions(workouts.map(({ payload }) => payload));
+  const history = recordsOf(source, "workout").filter(({ payload }) => payload.day <= end);
+  const workouts = history.filter(({ payload }) => payload.day >= from);
+  const classified = trainingSessions(workouts.map(({ payload }) => payload), history.map(({ payload }) => payload));
   const activity = Object.fromEntries((["strength", "basketball", "cardio"] as const).map((key) => {
     const group = workouts.filter(({ payload }) => key === "cardio"
       ? payload.kind !== "strength" && payload.kind !== "basketball" : payload.kind === key);

@@ -439,8 +439,8 @@ test("USDA mapping rejects incomplete results, and the model can only supply par
 test("training counts distinct days and 14-day reviews require two comparable weekly changes", () => {
   const today = "2026-11-22";
   const originalBudget = DEFAULT_PROFILE.calories.rest;
-  const workouts = [{ day: "2026-11-16", kind: "strength", exercises: [{ muscle: "legs" }] },
-    { day: "2026-11-16", kind: "strength", exercises: [{ muscle: "legs" }] },
+  const workouts = [{ day: "2026-11-16", kind: "strength", minutes: 35, exercises: [{ muscle: "legs" }] },
+    { day: "2026-11-16", kind: "strength", minutes: 15, exercises: [{ muscle: "legs" }] },
     { day: "2026-11-17", kind: "basketball", exercises: [] }];
   const week = weeklyWorkouts(workouts, today);
   assert.equal(week.muscles.legs.size, 1);

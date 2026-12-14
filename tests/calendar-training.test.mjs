@@ -42,10 +42,10 @@ test("formal extra and pull-up labels are derived without changing the workout p
   assert.deepEqual(workoutMuscles(mixed), ["back", "arms"]);
 });
 
-test("the public demo keeps the general automatic classification", () => {
+test("the public demo keeps a short, unqualified lift outside the rotation", () => {
   const shortBack = workout("short-back", "strength", 10, { muscles: ["back"] });
-  assert.equal(classifiedWorkouts([shortBack], day)[0].type, "main");
-  assert.equal(trainingCycle([shortBack], day).slots.find(({ slot }) => slot === "back").progress.status, "done");
+  assert.equal(classifiedWorkouts([shortBack], day)[0].type, "small");
+  assert.equal(trainingCycle([shortBack], day).slots.find(({ slot }) => slot === "back").progress, undefined);
 });
 
 test("calendar names the primary muscle and groups cardio without inventing missing muscles", () => {

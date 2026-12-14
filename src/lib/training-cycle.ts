@@ -7,7 +7,7 @@ import { deficitGoal } from "./energy.ts";
 import { MUSCLES, recordsOf, workoutMuscles, type LogRow, type Muscle, type Profile, type Row, type Workout } from "./model.ts";
 import type { Night } from "./sleep.ts";
 import { progressionTrend, sessionVolume, strengthEntries, strengthHistorySetup, workingSets, type StrengthEntry } from "./strength.ts";
-import { explicitRotationExtra, hasRecoveryLoad, isLightTrainingDay, precedingMainStreak, trainingRole, trainingRoles, trainingSessions } from "./training-load.ts";
+import { explicitRotationExtra, matchesFullExtra, hasRecoveryLoad, isLightTrainingDay, precedingMainStreak, trainingClassification, trainingSessions } from "./training-load.ts";
 
 export const TRAINING_CYCLE_ORDER = ["chest", "back", "shoulders", "legs", "extra"] as const;
 export const DEFAULT_EXTRA_MUSCLES: Muscle[] = ["arms", "core"];
@@ -16,6 +16,7 @@ export type TrainingCycleSlot = typeof TRAINING_CYCLE_ORDER[number];
 export type TrainingCheckIn = { fatigue?: "low" | "moderate" | "high"; minutes?: number; condition?: "normal" | "sore" | "unwell" };
 export type TrainingCycleAction = { day: string; time: number } & (
   { kind: "reset" } | { kind: "skip"; slot: TrainingCycleSlot }
+  | { kind: "reorder"; before: TrainingCycleSlot[]; order: TrainingCycleSlot[] }
 );
 export type TrainingCycleSettings = {
   order?: TrainingCycleSlot[];
@@ -33,13 +34,17 @@ const slotOf = (value: unknown) => TRAINING_CYCLE_ORDER.find((slot) => slot === 
 const muscleOf = (value: unknown) => MUSCLES.find((muscle) => muscle === value);
 const timeOf = (value: number) => Number.isFinite(value) ? value : 0;
 
+function normalizedOrder(value: unknown): TrainingCycleSlot[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return [...new Set([...value.map(slotOf).filter((slot) => slot !== undefined), ...TRAINING_CYCLE_ORDER])];
+}
+
 // Keep the profile payload bounded and make older or partial settings safe to read.
 export function normalizeTrainingCycleSettings(value: unknown): TrainingCycleSettings | undefined {
   if (!isObject(value)) return undefined;
   const settings: TrainingCycleSettings = {};
-  if (Array.isArray(value.order)) {
-    settings.order = [...new Set([...value.order.map(slotOf).filter((slot) => slot !== undefined), ...TRAINING_CYCLE_ORDER])];
-  }
+  const order = normalizedOrder(value.order);
+  if (order) settings.order = order;
   if (Array.isArray(value.extraMuscles)) {
     const muscles = [...new Set(value.extraMuscles.map(muscleOf).filter((muscle) => muscle !== undefined))];
     if (muscles.length) settings.extraMuscles = muscles;
@@ -54,6 +59,11 @@ export function normalizeTrainingCycleSettings(value: unknown): TrainingCycleSet
       const slot = slotOf(entry.slot);
       if (kind === "reset") actions.set(`${day}:${time}:reset`, { kind, day, time });
       if (kind === "skip" && slot) actions.set(`${day}:${time}:skip:${slot}`, { kind, slot, day, time });
+      if (kind === "reorder") {
+        const before = normalizedOrder(entry.before);
+        const order = normalizedOrder(entry.order);
+        if (before && order) actions.set(`${day}:${time}:reorder`, { kind, before, order, day, time });
+      }
     }
     settings.actions = [...actions.values()].sort((a, b) => a.day.localeCompare(b.day) || a.time - b.time).slice(-160);
   }
@@ -98,7 +108,7 @@ function datedWorkouts(rows: Row[], through: string) {
     .sort((a, b) => a.payload.day.localeCompare(b.payload.day) || timeOf(a.payload.time) - timeOf(b.payload.time) || a.id.localeCompare(b.id))
     .filter(({ payload: workout }) => {
       const key = JSON.stringify([workout.day, timeOf(workout.time), workout.kind, workout.minutes, workout.note,
-        workout.intensity, trainingRole(workout), workout.activityName, workout.speedKph, workout.gradePercent, workout.distanceKm,
+        workout.intensity, workout.strengthRole ?? "auto", workout.activityName, workout.speedKph, workout.gradePercent, workout.distanceKm,
         [...(workout.muscles ?? [])].sort(), workout.exercises, workout.strengthDetails]);
       if (seen.has(key)) return false;
       seen.add(key);
@@ -108,15 +118,22 @@ function datedWorkouts(rows: Row[], through: string) {
 
 type SlotProgress = { status: "done" | "skipped"; day: string };
 
-// Keep missed days out of the rotation. A recorded muscle finishes its slot even if the day was rearranged.
-function replayCycle(workouts: LogRow<"workout">[], day: string, settings: TrainingCycleSettings) {
-  const order = settings.order ?? [...TRAINING_CYCLE_ORDER];
+// Replay dated strength sessions and manual changes. The round has its own opening muscle.
+function replayCycle(workouts: LogRow<"workout">[], day: string, settings: TrainingCycleSettings,
+  classification = trainingClassification(workouts.map(({payload}) => payload))) {
+  const firstReorder = settings.actions?.find((action) => action.kind === "reorder");
+  let order = firstReorder?.before ?? settings.order ?? [...TRAINING_CYCLE_ORDER];
+  const openingSlot = () => order.find((slot) => slot !== "extra");
+  let roundOpening = openingSlot();
+  let previousOpening: string | undefined;
   const extraMuscles = settings.extraMuscles ?? DEFAULT_EXTRA_MUSCLES;
   const progress = new Map<TrainingCycleSlot, SlotProgress>();
   const countedToday = new Set<TrainingCycleSlot>();
   const extraWorkoutIds = new Set<string>();
-  const pendingSlot = () => order.find((slot) => !progress.has(slot));
-  const roles = trainingRoles(workouts.map(({ payload }) => payload));
+  const coreComplete = () => coreSlots.every(slot => progress.get(slot)?.status === "done");
+  const pendingSlot = () => order.find(slot => slot !== "extra" && !progress.has(slot))
+    ?? (coreComplete() && !progress.has("extra") ? "extra" : undefined);
+  const { roles, mainMuscles } = classification;
   const exercises = workouts.filter(({ payload }) => roles.get(payload) === "main").map(({ id, payload }) => ({
     day: payload.day, time: timeOf(payload.time), kind: "workout" as const, id, payload,
   }));
@@ -125,39 +142,64 @@ function replayCycle(workouts: LogRow<"workout">[], day: string, settings: Train
   let countedDay = "";
   let extraCompletedOnDay = false;
   let mainCompletedOnDay = false;
+  function startRound() {
+    progress.clear();
+    previousOpening = undefined;
+    roundOpening = openingSlot();
+  }
   for (const event of events) {
     if (event.day !== countedDay) {
       countedToday.clear();
       countedDay = event.day;
     }
+    if (event.kind === "reorder") {
+      order = event.order;
+      if (!coreSlots.some((slot) => progress.get(slot)?.status === "done")) roundOpening = openingSlot();
+      continue;
+    }
     if (event.kind === "reset") {
-      progress.clear();
+      startRound();
       countedToday.clear();
       continue;
     }
     if (event.kind === "skip") {
-      if (!pendingSlot()) progress.clear();
+      if (!pendingSlot()) startRound();
       if (!progress.has(event.slot)) progress.set(event.slot, { status: "skipped", day: event.day });
       continue;
     }
-    const muscles = workoutMuscles(event.payload);
+    const pending = pendingSlot();
+    const dueExtra = pending === "extra";
+    const fullExtra = dueExtra && matchesFullExtra(event.payload, extraMuscles);
+    if (fullExtra) mainMuscles.set(event.payload, new Set(workoutMuscles(event.payload)));
+    const muscles = [...(mainMuscles.get(event.payload) ?? [])];
+    // Unallocated mixed work never clears an unfinished round. After a finished
+    // round it can mark the next boundary, without awarding a primary slot.
+    if (!muscles.length && coreComplete() && roundOpening && workoutMuscles(event.payload).includes(roundOpening)
+        && coreSlots.every(slot => progress.get(slot)!.day < event.day)) {
+      startRound();
+      previousOpening = event.day;
+      continue;
+    }
     const main = coreSlots.filter((slot) => muscles.includes(slot));
     const freshMain = main.filter((slot) => !countedToday.has(slot));
     const matchesExtra = extraMuscles.some((muscle) => muscles.includes(muscle));
     const hasExtra = matchesExtra && !countedToday.has("extra");
-    const pending = pendingSlot();
     // When the extra is due, a dedicated workout for it takes that slot only.
-    const dueExtra = pending === "extra" || (!pending && order[0] === "extra");
     const explicitExtra = explicitRotationExtra(event.payload);
     if (explicitExtra && !hasExtra) {
       if (matchesExtra) extraWorkoutIds.add(event.id);
       continue;
     }
-    const dedicatedExtra = hasExtra && (explicitExtra || main.length === 0 ||
+    const dedicatedExtra = hasExtra && (explicitExtra || (main.length === 0 && (dueExtra || event.payload.strengthRole === "main")) ||
       (dueExtra && main.every((slot) => extraMuscles.includes(slot) && progress.has(slot))));
     if (!freshMain.length && !dedicatedExtra) continue;
     if (dedicatedExtra) extraWorkoutIds.add(event.id);
-    if (!pending || (freshMain.length && !dedicatedExtra && coreSlots.every((slot) => progress.has(slot)))) progress.clear();
+    // A first completion out of order preserves the other muscles in this round.
+    // A repeat of its opener on another day still starts a new round.
+    const nextOpening = coreComplete() ? openingSlot() : roundOpening;
+    const earlier = nextOpening && (progress.get(nextOpening)?.day ?? previousOpening);
+    if (!pending || (!dedicatedExtra && nextOpening && freshMain.includes(nextOpening)
+      && earlier && earlier < event.day)) startRound();
     // Keep the selected day's actual extra work even if a later event changes the round.
     if (event.day === day) {
       if (dedicatedExtra) extraCompletedOnDay = true;
@@ -173,12 +215,12 @@ function replayCycle(workouts: LogRow<"workout">[], day: string, settings: Train
   return {
     order, extraMuscles, extraLabel: settings.extraLabel,
     slots: order.map((slot) => ({ slot, progress: progress.get(slot) })),
-    next: pendingSlot() ?? order[0], roundComplete: pendingSlot() === undefined,
+    next: pendingSlot() ?? openingSlot() ?? "chest", roundComplete: pendingSlot() === undefined,
     extraOnlyOnDay: extraCompletedOnDay && !mainCompletedOnDay, extraWorkoutIds,
   };
 }
 
-export type TrainingCycle = ReturnType<typeof replayCycle>;
+export type TrainingCycle = ReturnType<typeof trainingCycle>;
 
 export function trainingCycle(rows: Row[], day: string, settings?: TrainingCycleSettings) {
   const source = trainingSource(rows);
@@ -186,19 +228,20 @@ export function trainingCycle(rows: Row[], day: string, settings?: TrainingCycle
 }
 
 export type TrainingType = "main" | "small" | "extra" | "basketball" | "cardio";
-export type ClassifiedWorkout = { row: LogRow<"workout">; type: TrainingType };
+export type ClassifiedWorkout = { row: LogRow<"workout">; type: TrainingType; mainMuscles?: Muscle[] };
 
 // Use the same replay for the calendar and chart, including extras in earlier rounds.
 export function classifiedWorkouts(rows: Row[], through: string, settings?: TrainingCycleSettings): ClassifiedWorkout[] {
   const source = trainingSource(rows);
   const workouts = datedWorkouts(source.rows, through);
-  const { extraWorkoutIds } = replayCycle(workouts, through, normalizeTrainingCycleSettings(settings) ?? {});
-  const roles = trainingRoles(workouts.map(({ payload }) => payload));
+  const classification = trainingClassification(workouts.map(({ payload }) => payload));
+  const { extraWorkoutIds } = replayCycle(workouts, through, normalizeTrainingCycleSettings(settings) ?? {}, classification);
+  const { roles, mainMuscles } = classification;
   return workouts.map((row) => {
     const { payload } = row;
     const type = payload.kind === "basketball" ? "basketball" : payload.kind !== "strength" ? "cardio"
       : extraWorkoutIds.has(row.id) ? "extra" : roles.get(payload) === "accessory" ? "small" : "main";
-    return { row, type };
+    return { row, type, mainMuscles: [...(mainMuscles.get(payload) ?? [])] };
   });
 }
 
@@ -320,21 +363,21 @@ export function recommendTraining({ rows, profile, nights, day: selected, today,
   const source = trainingSource(rows);
   const settings = (demoSleep ? undefined : normalizeTrainingCycleSettings(profile.trainingCycle)) ?? {};
   const workouts = datedWorkouts(source.rows, day);
-  const cycle = replayCycle(workouts, day, settings);
+  const payloads = workouts.map(({payload}) => payload);
+  const classification = trainingClassification(payloads);
+  const cycle = { ...replayCycle(workouts, day, settings, classification), example: source.example };
   const target = cycle.next === "extra" ? cycle.extraMuscles : [cycle.next];
   const strength = workouts.filter(({ payload }) => payload.kind === "strength");
   const mainStrength: LogRow<"workout">[] = [];
   const loadedStrength: LogRow<"workout">[] = [];
-  const strengthForTrend: LogRow<"workout">[] = [];
   const loadedMainDates = new Set<string>();
   const loadedAccessoryDates = new Set<string>();
-  const roles = trainingRoles(workouts.map(({ payload }) => payload));
+  const { roles, mainMuscles } = classification;
   for (const row of strength) {
     const role = roles.get(row.payload)!;
     if (role === "cardio") continue;
     const loaded = hasRecoveryLoad(row.payload, role);
     if (role === "main") mainStrength.push(row);
-    if (role === "main" || loaded) strengthForTrend.push(row);
     if (!loaded) continue;
     loadedStrength.push(row);
     (role === "main" ? loadedMainDates : loadedAccessoryDates).add(row.payload.day);
@@ -351,14 +394,17 @@ export function recommendTraining({ rows, profile, nights, day: selected, today,
     return [muscle, { last: days.findLast((date) => date < day) ?? null,
       week: days.filter((date) => daysSince(date) < 7).length, month: days.filter((date) => daysSince(date) < 30).length }];
   })) as Record<Muscle, { last: string | null; week: number; month: number }>;
-  const sessions = trainingSessions(workouts.map(({ payload }) => payload));
-  const todaysAccessory = sessions.accessory.filter((workout) => workout.day === day);
+  const sessions = trainingSessions(payloads, payloads, classification);
+  const todayStrength = strength.filter(({ payload }) => payload.day === day).map(({ payload }) => payload);
+  const mainToday = sessions.mainDays.has(day);
+  const completedMuscles = MUSCLES.filter(m => todayStrength.some(w => mainMuscles.get(w)?.has(m)));
+  const accessoryMuscles = recordedMuscles(todayStrength).filter(m => !completedMuscles.includes(m));
   const trainingDays = [...sessions.mainDays];
   const consecutive = precedingMainStreak(sessions.mainDays, day);
   const loadedStreak = consecutive >= 3 && [1, 2, 3].filter((offset) => loadedMainDates.has(shiftDay(day, -offset))).length >= 2;
   const week = trainingDays.filter((date) => daysSince(date) < 7).length;
   const month = trainingDays.filter((date) => daysSince(date) < 30).length;
-  const workload = strengthEvidence(strengthForTrend, day, target, profile.strengthHistoryLinks);
+  const workload = strengthEvidence(strength, day, target, profile.strengthHistoryLinks);
   const exampleSleep = demoSleep && !source.personal;
   const sleep = sleepEvidence(sleepCurrent && (demoSleep ? exampleSleep : !source.example) ? nights : [], profile, day);
   const continuityConcern = sleepCurrent && (!source.example || exampleSleep) && sleepQuality(nights, profile, source.rows, day).recoveryConcern;
@@ -405,7 +451,7 @@ export function recommendTraining({ rows, profile, nights, day: selected, today,
   const light = recoveryAfterTwo || (continuityConcern && (recentLoad || workload.volumeUp || consecutive >= 2)) || recentLoad || frequent || workload.volumeUp || workload.weaker !== null || nutrition.earlierLow || recoverySignal
     || checkIn.fatigue === "moderate" || checkIn.condition === "sore" || (checkIn.minutes !== undefined && checkIn.minutes < 20);
   const unknown = checkIn.fatigue === undefined || checkIn.minutes === undefined;
-  const advice: AdviceKind = todaysStrength.length ? "completed" : rest ? "rest" : light ? "light" : unknown ? "conditional" : "strength";
+  const advice: AdviceKind = mainToday ? "completed" : rest ? "rest" : light ? "light" : unknown ? "conditional" : "strength";
   // A pending, infrequently logged muscle can move up for this recommendation without editing the rotation.
   const legCoverage = muscleDates.legs;
   const alternate = advice === "strength" && checkIn.condition === "normal" && month >= 6
@@ -417,9 +463,9 @@ export function recommendTraining({ rows, profile, nights, day: selected, today,
     && !todaysStrength.some((workout) => workoutMuscles(workout).includes("legs"));
   return { day, cycle, target, advice, reasons, light, checkIn, alternate, optionalCardio, example: source.example || exampleSleep,
     extraCompleted: cycle.extraOnlyOnDay,
-    lightPractice: isLightTrainingDay(todaysAccessory, todaysStrength.length > 0),
-    accessoryMuscles: todaysAccessory.length ? recordedMuscles(todaysAccessory) : null,
-    completed: { strength: todaysStrength.length > 0, muscles: recordedMuscles(todaysStrength),
+    lightPractice: isLightTrainingDay(todayStrength, mainToday),
+    accessoryMuscles: accessoryMuscles.length ? accessoryMuscles : null,
+    completed: { strength: mainToday, muscles: completedMuscles,
       basketball: basketball === day, cardio: cardio === day },
     evidence: { week, month, consecutive, sessions: { logged: sessions.logged, main: sessions.main.length,
       recovery: sessions.recovery.length }, loadedStreak, muscleDates, basketball, cardio, workload, sleep, nutrition } };

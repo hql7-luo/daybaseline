@@ -1,8 +1,18 @@
-# DayBaseline
+# DayBaseline 2.0
 
 DayBaseline is a personal health and fitness analytics platform. It brings nutrition, sleep, strength training, and weight together so a daily log can inform longer-term decisions.
 
 [Live demo](https://hql7-luo.github.io/demos/daybaseline/) · [Portfolio case study](https://hql7-luo.github.io/projects/daybaseline.html) · [Deployment guide](docs/deployment.md)
+
+![DayBaseline 2.0 overview with fictional nutrition, training and sleep data](https://hql7-luo.github.io/assets/projects/daybaseline/overview.webp)
+
+## Reading the dashboard
+
+The ring shows the remaining intake budget. The adjacent estimate compares the full day’s projected expenditure with intake logged so far. A larger deficit can exceed the configured range. Select a nutrient to inspect food sources, or select the energy summary for the live comparison and coverage. The seven-day and thirty-day estimates exclude the current partial day. Missing weigh-ins use dashed connections and never create measurements.
+
+## Training rotation
+
+A strength day and a completed muscle group are counted separately. Automatic classification starts with 40 minutes of eligible strength training across the day. A short session can qualify a muscle through sufficient working sets, exercise coverage, recorded effort and its recent history. Explicit training roles take precedence. A mixed workout never assigns its full duration to each tag. The calendar keeps all trained groups, while the rotation credits supported primary groups and picks the next unfinished one. The rules are diary conventions. Editing or deleting a workout replays the rotation without rewriting the log.
 
 ## Features
 

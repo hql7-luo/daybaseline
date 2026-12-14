@@ -1,5 +1,5 @@
 // Cache only the public application shell. User records stay in browser storage.
-const CACHE = "cut-log-shell-daybaseline-v3";
+const CACHE = "cut-log-shell-daybaseline-v5";
 const isAsset = (url) => url.origin === self.location.origin && url.pathname.startsWith("/_next/static/");
 
 self.addEventListener("install", (event) => {

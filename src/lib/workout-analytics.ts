@@ -4,7 +4,7 @@ import { TRAINING_TYPES } from "./calendar-training.ts";
 import { classifiedWorkouts, type TrainingType } from "./training-cycle.ts";
 import { MUSCLES, workoutMuscles, type LogRow, type Muscle } from "./model.ts";
 
-type StrengthDuration = { muscles: Muscle[]; type: TrainingType; minutes: number | null };
+type StrengthDuration = { muscles: Muscle[]; mainMuscles?: Muscle[]; type: TrainingType; minutes: number | null };
 const durationBucket = (day: string) => ({ day, minutes: TRAINING_TYPES.map(() => 0), timed: 0, untimed: 0, strength: [] as StrengthDuration[] });
 
 // Keep recorded durations in minutes and format only the displayed values.
@@ -36,7 +36,7 @@ export function workoutAnalytics(rows: LogRow<"workout">[], today: string, muscl
   const byDay = new Map(days.map((bucket) => [bucket.day, bucket]));
   const from = muscleRange === "week" ? start : shiftDay(today, 1 - muscleRange);
   const muscleDates = new Map(MUSCLES.map((muscle) => [muscle, new Set<string>()]));
-  for (const { row: { payload: workout }, type } of classified) {
+  for (const { row: { payload: workout }, type, mainMuscles } of classified) {
     if (workout.kind === "strength" && workout.day >= from) {
       for (const muscle of workoutMuscles(workout)) muscleDates.get(muscle)?.add(workout.day);
     }
@@ -46,7 +46,7 @@ export function workoutAnalytics(rows: LogRow<"workout">[], today: string, muscl
     const daily = byDay.get(workout.day);
     if (workout.kind === "strength" && daily) {
       const muscles = MUSCLES.filter((muscle) => workoutMuscles(workout).includes(muscle));
-      daily.strength.push({ muscles, type, minutes: timed ? minutes : null });
+      daily.strength.push({ muscles, mainMuscles, type, minutes: timed ? minutes : null });
     }
     for (const bucket of [byWeek.get(weekStart(workout.day)), daily]) {
       if (!bucket) continue;

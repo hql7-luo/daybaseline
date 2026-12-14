@@ -77,7 +77,7 @@ export function weeklyWorkouts(workouts: Workout[], today: string) {
   const start = weekStart(today);
   const end = shiftDay(start, 6);
   const week = workouts.filter((workout) => workout.day >= start && workout.day <= today);
-  const { mainDays: strength } = trainingSessions(week);
+  const { mainDays: strength } = trainingSessions(week, workouts);
   const basketball = new Set(week.filter((workout) => workout.kind === "basketball").map((workout) => workout.day));
   const muscles = Object.fromEntries(MUSCLES.map((muscle) => [muscle, new Set<string>()])) as Record<Muscle, Set<string>>;
   for (const workout of week) {

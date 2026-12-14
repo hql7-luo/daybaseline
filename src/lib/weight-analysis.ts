@@ -34,8 +34,8 @@ export function analyzeWeight(rows: Row[], profile: Profile, today: string, nigh
   const recentHealth = healthSummary({ rows: source, profile, nights, day: today, today, window: 7,
     demoSleep: sampleSleep, sleepCurrent, steps });
   const workouts = recordsOf(source, "workout");
-  const sessions = workouts.map(({ payload }) => payload).filter(({ day }) => day > shiftDay(today, -14) && day <= today);
-  const load = trainingSessions(sessions).recovery;
+  const history = workouts.map(({ payload }) => payload).filter(({ day }) => day <= today);
+  const load = trainingSessions(history.filter(({ day }) => day > shiftDay(today, -14)), history).recovery;
   const minutes = (current: boolean) => load.filter(({ day }) => (day > shiftDay(today, -7)) === current)
     .reduce((total, { minutes }) => total + (Number.isFinite(minutes) ? Math.max(0, minutes!) : 0), 0);
   const setups = new Map<string, StrengthEntry[]>();

@@ -1,5 +1,8 @@
 "use client";
 
+import { Overview } from "./v2/overview";
+import { I, ButtonI } from "./v2/ui";
+import { Modal as QuickDialog } from "./ui";
 import { LanguageProvider, useLanguage } from "./language";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { calendarStats, type CalendarDayStats } from "../lib/calendar";
@@ -19,7 +22,7 @@ import { validStepCount, type StepDay } from "../lib/steps";
 import { pullSleepExport, pullSteps, updateStepOverride } from "../lib/supabase";
 import { useCloudAuth, useTracker, useTrackerClock } from "../lib/use-tracker";
 import { intakeStatus } from "./energy-balance";
-import { Dashboard, FoodList, FoodMacros } from "./dashboard";
+import { Dashboard, YesterdayFoodReminder, FoodList, FoodMacros } from "./dashboard";
 import { CalendarPage, MonthDatePicker } from "./calendar";
 import { StepsPanel } from "./steps";
 import { analyticsRows } from "../lib/analytics";
@@ -65,11 +68,8 @@ function mountName() {
   return nav.find(({ id }) => id === hash)?.id ?? "today";
 }
 
-function Brand() {
-  return <a className="brand" href="#today" aria-label="DayBaseline">
-    <span className="brand-icon" aria-hidden="true"><i/></span><strong>DayBaseline</strong>
-  </a>;
-}
+const navLabels = { today:"Today",food:"Food",sleep:"Sleep",training:"Training",progress:"Progress",calendar:"Calendar",settings:"Settings" };
+const allowLanguage = !DEMO_EDITION;
 
 function LanguageSwitch() {
   const { language, setLanguage } = useLanguage();
@@ -151,6 +151,7 @@ function Tracker() {
   const { today, now } = useTrackerClock();
   const auth = useCloudAuth();
   const store = useTracker(today, auth);
+  const [quickAdd, setQuickAdd] = useState(false);
   const [page, setPage] = useState<Page>("today");
   const [recordDay, setRecordDay] = useState<string | null>(null);
   const [foodView, setFoodView] = useState<"day" | "week" | "month">("day");
@@ -164,7 +165,7 @@ function Tracker() {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Use the same date selection for the overview and both record pages.
-  const datePickerMode = page === "today" ? "balance" : page === "food" || page === "training" ? page : null;
+  const datePickerMode = page === "today" || page === "sleep" ? "balance" : page === "food" || page === "training" ? page : null;
   const viewedDay = recordDay ?? today;
   const sleep = useSleep(auth, today, (page === "progress" || page === "training" || page === "food") ? today : viewedDay, page === "today" || page === "sleep" || page === "progress" || page === "training" || page === "food", page === "sleep" && sleepRange === 90 ? 90 : 30);
   const historicalOverview = page === "today" && viewedDay !== today;
@@ -183,6 +184,7 @@ function Tracker() {
     const change = () => {
       const destination = mountName();
       setPage(destination);
+      setQuickAdd(false);
       if (destination === "food") setFoodView("day");
       if (calendarJump.current?.page === destination) {
         setRecordDay(calendarJump.current.day);
@@ -437,68 +439,77 @@ function Tracker() {
     requestAnimationFrame(() => document.getElementById("strength-insights")?.scrollIntoView({ block: "start" }));
   }
 
-  return <div className="app-shell">
+  return <div className="day-shell">
     <a href="#main" className="skip" onClick={(event) => {
       event.preventDefault();
       document.getElementById("main")?.focus();
     }}>{t("跳到内容")}</a>
-    <aside className="sidebar">
-      <Brand/>
-      <nav aria-label={t("主导航")}>{nav.map(({ id, label, icon }) =>
-        <a href={`#${id}`} key={id} aria-current={page === id ? "page" : undefined}><Icon name={icon}/><span>{id === "sleep" && language === "en" ? "Sleep" : t(label)}</span></a>)}</nav>
-      <div className="sidebar-bottom">
-        {!DEMO_EDITION && <LanguageSwitch/>}
-        <button type="button" className="sidebar-theme" onClick={() => themeChange(theme === "dark" ? "light" : "dark")}>
-          <Icon name={theme === "dark" ? "sun" : "moon"} size={18}/>{theme === "dark" ? t("浅色模式") : t("深色模式")}
-        </button>
-      </div>
-    </aside>
-    <header className="mobile-bar"><Brand/>
-      <div className="inline-actions">
-        {!DEMO_EDITION && <LanguageSwitch/>}
-        <button type="button" className="icon-button" aria-label={theme === "dark" ? t("切换浅色") : t("切换深色")}
-          onClick={() => themeChange(theme === "dark" ? "light" : "dark")}><Icon name={theme === "dark" ? "sun" : "moon"}/></button>
-      </div>
-    </header>
-    <main className="main" id="main" tabIndex={-1}>
-      <div className="page-heading">
-        <div>
-          {datePickerMode && <div className="inline-actions wrap">
-            <div className={page === "today" || page === "food" ? "inline-actions date-switcher" : "inline-actions"}>
-              {(page === "today" || page === "food") && <IconButton icon="arrow" className="date-step date-step-back" label={t("前一天")}
-                disabled={!store.ready} onClick={() => stepOverviewDay(-1)}/>}
-              <button type="button" className="date-label" aria-label={t("选择日期")} aria-haspopup="dialog"
-                disabled={!store.ready} onClick={() => setDialog({ kind: "date-picker" })}>
-                <Icon name="calendar" size={17}/><span suppressHydrationWarning>{dateTitle(viewedDay, language)}</span><Icon name="down" size={15}/>
-              </button>
-              {(page === "today" || page === "food") && <IconButton icon="arrow" className="date-step" label={t("后一天")}
-                disabled={!store.ready || viewedDay >= today} onClick={() => stepOverviewDay(1)}/>}
-            </div>
-            {(historicalOverview || (page === "food" && viewedDay !== today)) && <button type="button" className="text-link return-today" onClick={() => setRecordDay(null)}>{t("回到今天")}</button>}
-          </div>}
-          <div className="page-title"><h1>{pageTitle}</h1>
-            <a className="state-chip" data-synced={status === "已同步" || undefined} href="#settings">
-              {status === "已同步" && <span aria-hidden="true">✓</span>}{t(status)}</a></div>
+    <div className="db2">
+      <aside>
+        <a className="brand" href="#today"><span><I name="pulse" size={27}/></span>DayBaseline</a>
+        <nav aria-label={t("主导航")}>{nav.map(({ id, label }) =>
+          <a href={`#${id}`} key={id} aria-current={page === id ? "page" : undefined}>
+            <I name={id === "today" ? "home" : id} size={21}/>
+            <span>{language === "en" ? navLabels[id] : label}</span>
+          </a>)}</nav>
+        <div className="sideFoot">
+          {allowLanguage && <LanguageSwitch/>}
+          <button className="account" onClick={()=>{window.location.hash="settings"}}>
+            <span><I name="user"/></span>
+            <div><b>{DEMO_EDITION ? (language === "en" ? "Demo profile" : "演示档案") : t("个人设置")}</b>
+              <small>{t(status)}</small></div><I name="next" size={16}/>
+          </button>
         </div>
-        {page !== "settings" && <div className="page-actions">
-          {(page === "today" || page === "food") && <Button variant="primary" icon="plus" disabled={!store.ready}
-            onClick={() => openFood(viewedDay, { keepDay: Boolean(recordDay) })}>{t("记录饮食")}</Button>}
-          {(page === "today" || page === "training") && <Button variant={page === "today" ? "secondary" : "primary"} icon="plus"
-            disabled={!store.ready} onClick={() => addWorkout(viewedDay)}>{t("记录训练")}{draftBadge}</Button>}
-          {page === "progress" && <Button variant="primary" icon="plus" disabled={!store.ready} onClick={addWeight}>{t("记录体重")}</Button>}
+      </aside>
+    </div>
+    <main id="main" tabIndex={-1}>
+      <div className="db2"><header className="top">
+        <div className="heading"><h1>{page==="today" ? (language==="en" ? (historicalOverview?"Overview":"Today") :
+          historicalOverview?"当日总览":"今日总览") : pageTitle}</h1>
+          <a className="demo" href="#settings">{DEMO_EDITION && hasSamples ? (language==="en"?"2.0 Demo":"2.0 演示") : t(status)}</a>
+        </div>
+        {(datePickerMode || page==="sleep") && <div className="datebar">
+          <ButtonI icon="back" label={t("前一天")} disabled={!store.ready} click={()=>stepOverviewDay(-1)}/>
+          <button className="dateText" aria-label={t("选择日期")} aria-haspopup="dialog" disabled={!store.ready}
+            onClick={()=>setDialog({kind:"date-picker"})}><I name="calendar" size={17}/>
+            <span suppressHydrationWarning>{dateTitle(viewedDay,language)}</span></button>
+          <ButtonI icon="next" label={t("后一天")} disabled={!store.ready || viewedDay>=today} click={()=>stepOverviewDay(1)}/>
+          {viewedDay!==today && <button className="link" onClick={()=>setRecordDay(null)}>{t("今天")}</button>}
         </div>}
-      </div>
+        <div className="tools">
+          {allowLanguage && <div className="compact-lang"><LanguageSwitch/></div>}
+          <button className="theme" aria-label={theme==="dark"?t("切换浅色"):t("切换深色")} aria-pressed={theme==="dark"}
+            onClick={()=>themeChange(theme==="dark"?"light":"dark")}><I name={theme==="dark"?"sun":"sleep"} size={19}/></button>
+          <button className="primary" disabled={!store.ready} onClick={()=>{
+            if(page==="food") addFoodOnDate(viewedDay);
+            else if(page==="training") addWorkout(viewedDay);
+            else if(page==="progress") addWeight();
+            else setQuickAdd(true);
+          }}><I name="add" size={19}/>{language==="en"?"Log":"记录"}{page==="training" && draftBadge}</button>
+        </div>
+      </header></div>
+      <div className="day-content">
       {store.volatile && <p className="notice storage-notice">{t("浏览器仅允许临时保存。关闭页面前可在设置中导出 CSV。")}</p>}
       {!store.ready ? <div className="card loading-card" role="status">{t(store.problem || "正在载入记录…")}</div> : <>
         {page === "sleep" && <SleepPage saveSegments={(payload) => saveRecords([{ kind: "sleep_segments", id: payload.day, payload }])} windowDays={sleepRange} setWindowDays={setSleepRange} steps={steps} view={sleep} rows={store.rows} profile={profile} day={viewedDay} today={today} select={selectDay}/>}
-        {page === "today" && <Dashboard today={today} profile={profile} dayStats={dayStats} stepHistory={stepHistory} correctSteps={correctSteps}
+        {page === "today" && <Overview key={(session?.user.id ?? "guest")+viewedDay}
+          snapshot={{rows:store.rows,profile,stats:dayStats,today,now,view:sleep,history:stepHistory}}
+          reminder={viewedDay===today && <YesterdayFoodReminder records={store.rows} today={today} profile={profile}
+            scope={session?.user.id ?? "guest"} steps={steps} complete={(day)=>markFoodComplete(day,true)} openDay={selectDay}/>}
+          actions={{correct:correctSteps,weight:addWeight,food:(meal,items)=>openFood(viewedDay,{meal,items,keepDay:true}),
+            go:(destination,day=viewedDay)=>{
+              const id=destination==="home"?"today":destination;
+              if (id==="training" || id==="food" || id==="sleep") calendarJump.current={page:id,day};
+              window.location.hash=id;
+            }}}>
+          <Dashboard today={today} profile={profile} dayStats={dayStats} stepHistory={stepHistory} correctSteps={correctSteps}
           records={store.rows} foods={foods} workouts={workouts} nights={sleep.nights} sleepCurrent={sleep.status === "ready" || sleep.status === "demo"}
-          accountScope={session?.user.id ?? "guest"} confirmYesterday={(day) => markFoodComplete(day, true)} openDay={selectDay}
+          accountScope={session?.user.id ?? "guest"}
           overviewHealth={<SleepOverview now={now} steps={steps} view={sleep} rows={store.rows} profile={profile} day={viewedDay} today={today}
             saveTrainingCycle={saveTrainingCycle}/>}
           onFoodComplete={(complete) => markFoodComplete(viewedDay, complete)}
           onFood={() => openFood(viewedDay, { keepDay: Boolean(recordDay) })} onWeight={addWeight}
-          onFoodEdit={editFood} onFoodDelete={remove} onWorkoutEdit={editWorkout} onWorkoutDelete={remove}/>}
+          onFoodEdit={editFood} onFoodDelete={remove} onWorkoutEdit={editWorkout} onWorkoutDelete={remove}/></Overview>}
         {page === "food" && <div className="dashboard-column">
           <div className="segments compact food-period-select" role="group" aria-label={language === "en" ? "Food view" : "饮食视图"}>
             {(["day", "week", "month"] as const).map((view, index) => <button type="button" aria-pressed={foodView === view}
@@ -572,14 +583,21 @@ function Tracker() {
             }
             window.location.hash = destination;
           }} onFoodComplete={markFoodComplete}/>}
-        {page === "settings" && <SettingsPage steps={steps} profile={profile} latest={latest} today={today} theme={theme} setTheme={themeChange} auth={auth}
+        {page === "settings" && <SettingsPage steps={steps} profile={profile} latest={latest} today={today} auth={auth}
           store={store} providers={providers} save={saveProfile} exportData={exportRecords}
           clearSamples={async () => { await store.discardExamples(); notify("示例已移除，可以开始记录。"); }}
           hasSamples={hasSamples} message={notify}/>}
       </>}
+      </div>
     </main>
-    <nav className="bottom-nav" aria-label={t("手机导航")}>{nav.map(({ id, label, icon }) =>
-      <a href={`#${id}`} key={id} aria-current={page === id ? "page" : undefined}><Icon name={icon} size={21}/><span>{id === "sleep" && language === "en" ? "Sleep" : t(label)}</span></a>)}</nav>
+    {quickAdd && <QuickDialog title={language==="en"?"Log":"记录"} close={()=>setQuickAdd(false)}>
+      <div className="form-stack">
+        <Button icon="plus" onClick={()=>{setQuickAdd(false);addFoodOnDate(viewedDay)}}>{t("记录饮食")}</Button>
+        <Button icon="plus" onClick={()=>{setQuickAdd(false);addWorkout(viewedDay)}}>{t("记录训练")}{draftBadge}</Button>
+        <Button icon="plus" onClick={()=>{setQuickAdd(false);addWeight()}}>{t("记录体重")}</Button>
+        <Button icon="moon" onClick={()=>{setQuickAdd(false);window.location.hash="sleep"}}>{language==="en"?"Sleep records":"睡眠记录"}</Button>
+      </div>
+    </QuickDialog>}
     {dialog?.kind === "date-picker" && datePickerMode && <MonthDatePicker steps={steps} rows={store.rows} profile={profile} today={today}
       mode={datePickerMode} selected={viewedDay} close={close} select={(day) => { selectDay(day); close(); }}/>}
     {dialog?.kind === "flexible" && <FlexibleMealEditor {...dialog} close={close}

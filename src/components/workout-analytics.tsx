@@ -44,14 +44,18 @@ export function WorkoutAnalytics({ rows, today, classified, dailyStart, moveWeek
       muscles.map((muscle) => t(MUSCLE_LABELS[muscle])).join(en ? " + " : "＋");
     const lightDay = isLightTrainingDay(bucket.strength.map(({ minutes }) => ({ kind: "strength", minutes })),
       bucket.strength.some(({ type }) => type === "main" || type === "extra"));
-    const strengthDetails = bucket.strength.map(({ muscles, type, minutes }) => {
-      const label = type === "small" && !lightDay
+    const strengthDetails = bucket.strength.map(({ muscles, mainMuscles, type, minutes }) => {
+      // A mixed record has a single clock. Never assign its full duration to either group.
+      const secondary = type === "main" && mainMuscles?.length ? muscles.filter(muscle => !mainMuscles.includes(muscle)) : [];
+      const label = mainMuscles && secondary.length
+        ? `${en ? "Main" : "主练"} · ${muscleLabel(mainMuscles)} · ${en ? "Accessory" : "辅助"} · ${muscleLabel(secondary)} · ${en ? "Total" : "合计"}`
+        : type === "small" && !lightDay
         ? `${en ? "Accessory" : "辅助"} · ${trainingGroupLabel(muscles, "main", language)}`
         : trainingGroupLabel(muscles, type, language);
       return minutes === null ? `${label} · ${en ? "Duration unlogged" : "未填时长"}` : `${label} ${format(minutes)}`;
     });
-    const timedMain = [...new Set(bucket.strength.flatMap(({ muscles, minutes, type }) =>
-      type === "main" && (minutes ?? 0) > 0 ? muscles : []))];
+    const timedMain = [...new Set(bucket.strength.flatMap(({ mainMuscles, minutes, type }) =>
+      type === "main" && (minutes ?? 0) > 0 ? mainMuscles ?? [] : []))];
     return {
       day: bucket.day,
       label: dayView ? dateTitle(bucket.day, language)

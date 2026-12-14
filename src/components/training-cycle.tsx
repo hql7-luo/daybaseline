@@ -144,8 +144,8 @@ export function TrainingCyclePanel({ rows, today, settings, onSave }: {
         </li>;
       })}
     </ol>
-    <p className="fine cycle-help">{copy(`按力量记录推进。休息、篮球和有氧可穿插安排。加项为 ${muscles(cycle.extraMuscles)}。`,
-      `Strength logs move the rotation forward. Fit rest, basketball and cardio between sessions. Extra work covers ${muscles(cycle.extraMuscles)}.`)}</p>
+    <p className="fine cycle-help">{copy(`每个肌群单独判断。周历显示全部训练，只有主练才推进轮转。加项为 ${muscles(cycle.extraMuscles)}。`,
+      `The calendar shows all training. Only primary work advances each muscle group. Extra work covers ${muscles(cycle.extraMuscles)}.`)}</p>
     {save && <div className="inline-actions wrap cycle-actions">
       <Button icon="edit" onClick={() => setDialog("edit")} disabled={busy}>{copy("编辑轮转", "Edit rotation")}</Button>
       <Button onClick={() => void act("skip")} disabled={busy}>{copy("跳过本项", "Skip next")}</Button>

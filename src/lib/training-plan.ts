@@ -1,7 +1,7 @@
 import { analyticsRows } from "./analytics.ts";
 import { shiftDay } from "./dates.ts";
 import { hasRecordedReps, linkedExerciseId, progressionTrend, setKg, strengthEntries, strengthHistorySetup, workingSets, workoutStrength } from "./strength.ts";
-import { recordsOf, type Profile, type Row, type StrengthFavorite, type StrengthMove } from "./model.ts";
+import { recordedExerciseMuscle, recordsOf, type Profile, type Row, type StrengthFavorite, type StrengthMove } from "./model.ts";
 import type { TrainingAdvice } from "./training-cycle.ts";
 
 type PlanMove = { move: StrengthMove & { unit?: StrengthFavorite["unit"] }; previous?: StrengthMove; previousDay?: string;
@@ -15,11 +15,13 @@ export function trainingPlan(rows: Row[], profile: Profile, day: string, advice:
   const favorites = recordsOf(source, "strength_exercise");
   const muscles = advice.target;
   const recent = history.filter(({ day: date }) => date >= shiftDay(day, -89));
-  const template = presets.filter(({ payload }) => workoutStrength(payload).some((move) => muscles.includes(move.muscle)))
+  // Match the journal's muscle classification without changing historical setup keys.
+  const matchesTarget = (move: Pick<StrengthMove, "name" | "muscle">) => muscles.includes(recordedExerciseMuscle(move));
+  const template = presets.filter(({ payload }) => workoutStrength(payload).some(matchesTarget))
     .sort((a, b) => b.cursor - a.cursor || b.revision - a.revision)[0];
-  const templates = template ? workoutStrength(template.payload).filter(({ muscle }) => muscles.includes(muscle)) : [];
-  const candidates = [...templates, ...favorites.filter(({ payload }) => muscles.includes(payload.muscle))
-    .map(({ payload }) => ({ ...payload, sets: [] })), ...recent.map(({ move }) => move).filter(({ muscle }) => muscles.includes(muscle))];
+  const templates = template ? workoutStrength(template.payload).filter(matchesTarget) : [];
+  const candidates = [...templates, ...favorites.filter(({ payload }) => matchesTarget(payload))
+    .map(({ payload }) => ({ ...payload, sets: [] })), ...recent.map(({ move }) => move).filter(matchesTarget)];
   const reduced = advice.advice === "rest" || advice.light;
   const matches = new Set<string>();
   const moves: PlanMove[] = [];
@@ -41,7 +43,7 @@ export function trainingPlan(rows: Row[], profile: Profile, day: string, advice:
       && sets.every((set) => setKg(planned, set) !== null) && !remaining.some((rir) => rir <= 1);
     const addReps = !lighter && (trend.status === "improving" || trend.status === "stalled")
       && remaining.length === sets.length && remaining.every((rir) => rir >= 2);
-    moves.push({ move: { ...planned, exerciseId, sets: (lighter ? sets.slice(0, Math.max(1, sets.length - 1)) : sets)
+    moves.push({ move: { ...planned, muscle: recordedExerciseMuscle(planned), exerciseId, sets: (lighter ? sets.slice(0, Math.max(1, sets.length - 1)) : sets)
       .map((set) => ({ weight: set.weight, unit: set.unit, reps: set.reps })) }, previous: previous?.move, previousDay: previous?.day, trend,
       suggestion: !sets.length ? "unrecorded" : lighter ? "fewer-sets" : addReps && (!canIncrease || sets.some(({ reps }) => reps < 10)) ? "increase-reps" : canIncrease ? "increase-option" : previous ? "maintain" : "template" });
     if (moves.length === 5) break;

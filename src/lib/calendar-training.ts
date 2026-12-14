@@ -20,23 +20,30 @@ export function trainingGroupLabel(groups: Muscle[], type: TrainingType, languag
 }
 
 // A card summarizes the day. Its detailed workout list still carries individual activities.
-export function calendarWorkoutSummary(entries: ClassifiedWorkout[], language: Language) {
+export function calendarWorkoutSummary(entries: ClassifiedWorkout[], language: Language, compact = false) {
   const en = language === "en";
   const workouts = entries.map(({ row }) => row.payload);
   const hasMain = entries.some(({ type }) => type === "main" || type === "extra");
   const lightDay = isLightTrainingDay(workouts, hasMain);
   const tags: TrainingTag[] = [];
-  const primaryGroups = new Set(entries.filter(({ type }) => type === "main" || type === "extra")
-    .flatMap(({ row }) => workoutMuscles(row.payload)));
+  // A mixed session can contribute two labels, but only one duration.
+  const labels = entries.flatMap(({ type, row, mainMuscles }) => {
+    const groups = workoutMuscles(row.payload);
+    if (type !== "main" || !mainMuscles?.length) return [{ type, groups }];
+    const other = groups.filter(muscle => !mainMuscles.includes(muscle));
+    return [{ type, groups: mainMuscles }, ...(other.length ? [{ type: "small" as const, groups: other }] : [])];
+  });
+  const primaryGroups = new Set(labels.filter(({ type }) => type === "main" || type === "extra")
+    .flatMap(({ groups }) => groups));
 
   for (const type of ["main", "extra", "small", "basketball", "cardio"] as const) {
-    const sessions = entries.filter((entry) => entry.type === type).map(({ row }) => row.payload);
+    const sessions = labels.filter(entry => entry.type === type);
     if (!sessions.length) continue;
     if (type === "basketball" || type === "cardio") {
       tags.push({ type, label: type === "cardio" ? (en ? "Cardio" : "有氧") : TRAINING_TYPE_LABELS[language].basketball });
       continue;
     }
-    const actual = new Set(sessions.flatMap(workoutMuscles));
+    const actual = new Set(sessions.flatMap(entry => entry.groups));
     const groups = MUSCLES.filter((muscle) => actual.has(muscle)
       && (type !== "small" || !primaryGroups.has(muscle)));
     if (type === "small" && !lightDay && !groups.length && actual.size) continue;
@@ -50,7 +57,15 @@ export function calendarWorkoutSummary(entries: ClassifiedWorkout[], language: L
   }
   const minutes = workouts.filter((workout): workout is Workout & { minutes: number } =>
     workout.minutes !== null && Number.isFinite(workout.minutes) && workout.minutes >= 0);
-  return { tags, full: tags.map(({ label }) => label).join(language === "en" ? " + " : "＋"),
+  // Keep every observed muscle in the compact week, independent of rotation credit.
+  let display = tags;
+  if (tags.some(tag => tag.type === "main") && tags.some(tag => tag.type === "supplement")
+    && !tags.some(tag => tag.type === "extra") && workouts.every(w => w.kind !== "strength" || workoutMuscles(w).length)) {
+    const actual = new Set(workouts.filter(w => w.kind === "strength").flatMap(workoutMuscles));
+    const label = trainingGroupLabel(MUSCLES.filter(muscle => actual.has(muscle)), "main", language);
+    display = [{ type: "main", label }, ...tags.filter(tag => tag.type !== "main" && tag.type !== "supplement")];
+  }
+  return { tags: compact ? display : tags, full: display.map(({ label }) => label).join(language === "en" ? " + " : "＋"),
     minutes: minutes.length ? minutes.reduce((total, workout) => total + workout.minutes, 0) : null,
     incomplete: minutes.length < entries.length };
 }

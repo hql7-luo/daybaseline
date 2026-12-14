@@ -217,9 +217,9 @@ function ProfileForm({ profile, latest, records, today, save, steps }: {
   </form>;
 }
 
-export function SettingsPage({ profile, latest, today, theme, setTheme, auth, store, steps, providers, save, exportData, clearSamples, hasSamples,
+export function SettingsPage({ profile, latest, today, auth, store, steps, providers, save, exportData, clearSamples, hasSamples,
   message, refreshSleep }: {
-  profile: Profile; latest?: number; today: string; theme: Theme; setTheme: (theme: Theme) => void; auth: ReturnType<typeof useCloudAuth>;
+  profile: Profile; latest?: number; today: string; auth: ReturnType<typeof useCloudAuth>;
   store: ReturnType<typeof useTracker>; steps: StepIndex; providers: Providers; save: (profile: Profile) => Promise<void>;
   refreshSleep?: () => void; exportData: () => Promise<void>; clearSamples: () => Promise<void>; hasSamples: boolean; message: (text: string) => void;
 }) {
@@ -283,10 +283,6 @@ export function SettingsPage({ profile, latest, today, theme, setTheme, auth, st
       {auth.session && !auth.recovery && <SleepConnection key={auth.session.user.id} auth={auth}/>}
       <section className="card padded form-stack">
         <CardHead title={t("显示与数据")} icon="device"/>
-        <div className="segments compact" role="group" aria-label={t("网页主题")}>
-          <button type="button" aria-pressed={theme === "dark"} onClick={() => setTheme("dark")}><Icon name="moon" size={16}/> {t("深色")}</button>
-          <button type="button" aria-pressed={theme === "light"} onClick={() => setTheme("light")}><Icon name="sun" size={16}/> {t("浅色")}</button>
-        </div>
         <Button icon="download" disabled={busy} onClick={() => act(exportData)}>{t("导出 CSV")}</Button>
         <BackupPanel key={auth.session?.user.id ?? "guest"} auth={auth} store={store} refreshSleep={refreshSleep}/>
         {hasSamples && <>

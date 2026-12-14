@@ -33,12 +33,12 @@ export function SleepScoreBasis({ score, en }: { score: SleepScore; en: boolean 
       <dt>{labels[dimension]}</dt><dd>{points ?? (en ? "Unknown" : "未知")} / {max}</dd>
     </div>)}</dl>
     {score.duration_shortfall_minutes !== null && score.duration_shortfall_minutes > 0 && <p className="fine">{en
-      ? `Duration used for scoring was ${Math.round(score.duration_shortfall_minutes)} min below the goal.`
-      : `计入评分的睡眠时长比目标少 ${Math.round(score.duration_shortfall_minutes)} 分钟。`}</p>}
+      ? `Duration used for scoring was ${score.duration_shortfall_minutes} min below the goal.`
+      : `计入评分的睡眠时长比目标少 ${score.duration_shortfall_minutes} 分钟。`}</p>}
     {score.continuity_source && <p className="fine">{en ? "Continuity data" : "连续性依据"} · {continuity[score.continuity_source]}</p>}
     {score.supplement_credit_minutes > 0 && <p className="fine">{en
-      ? `An additional ${Math.round(score.supplement_credit_minutes)} min counted toward duration.`
-      : `午睡和补觉折算 ${Math.round(score.supplement_credit_minutes)} 分钟计入总时长项。`}</p>}
+      ? `An additional ${score.supplement_credit_minutes} min counted toward duration.`
+      : `午睡和补觉折算 ${score.supplement_credit_minutes} 分钟计入总时长项。`}</p>}
     <p className="fine">{en
       ? "DayBaseline reference metric, not a medical diagnosis. At least 65% of the scoring weight and a main sleep duration are required. The score is scaled using available components. HR and HRV are separate recovery signals."
       : "日衡自定义参考指标，不能用于医学诊断。至少需要主要睡眠时长及 65% 指标覆盖。按已有项目折算总分，心率和 HRV 单独用于恢复参考。"}</p>

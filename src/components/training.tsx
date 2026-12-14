@@ -302,15 +302,14 @@ export function WorkoutModal({ today, date, initial, plan, presets, draftKey, hi
       {kind === "strength" && <Field label={copy("训练用途", "Session role")}>
         <select value={strengthRole} onChange={(event) => setStrengthRole(event.target.value as StrengthRole)}
           aria-describedby="strength-role-help">
-          <option value="auto">{MAIN_STRENGTH_MINUTES === null ? copy("自动（单练核心视为辅助）", "Automatic (core-only is accessory)")
-            : copy(`自动（${MAIN_STRENGTH_MINUTES} 分钟起为主要训练）`, `Automatic (main strength from ${MAIN_STRENGTH_MINUTES} min)`)}</option>
+          <option value="auto">{copy(`自动（主练日参考累计 ${MAIN_STRENGTH_MINUTES} 分钟）`,
+            `Automatic (${MAIN_STRENGTH_MINUTES} min across the day)`)}</option>
           <option value="accessory">{copy("辅助训练（不推进轮转）", "Accessory training (does not advance rotation)")}</option>
           <option value="main">{copy("主要力量训练", "Main strength session")}</option>
         </select>
-        <small className="fine" id="strength-role-help">{copy(MAIN_STRENGTH_MINUTES === null ? "仅影响轮转与连续天数，高负荷辅助训练仍计入恢复判断。"
-            : `${MAIN_STRENGTH_MINUTES} 分钟是个人分类偏好。完成轮转加项时，可在备注开头写「轮转加项」。`,
-          MAIN_STRENGTH_MINUTES === null ? "This controls rotation and the strength streak. Demanding accessory work still informs recovery."
-            : "The duration is your personal preference. Start the notes with Rotation extra to identify a dedicated extra.")}</small>
+        <small className="fine" id="strength-role-help">{copy(
+          "按每个肌群的时长和工作组判断。手动选主练时，请只勾选主练肌群。正式加练请在备注开头写「轮转加项」。",
+          "Time and working sets count per group. For manual main sessions, select only the primary muscles. Start notes with “Rotation extra” for a dedicated extra.")}</small>
       </Field>}
       <WorkoutMeasurementFields kind={kind} draft={measurements} change={changeMeasurements} error={measurementError}/>
       <Field label={t("训练备注（选填）")}><textarea rows={2} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)}
@@ -348,6 +347,8 @@ export function TrainingPage({ today, day, selectDay, rows, presets, edit, remov
   const classified = useMemo(() => classifiedWorkouts(rows, today, trainingCycleSettings), [rows, today, trainingCycleSettings]);
   const dateLabel = (date: string) => date === today ? t("今天") : date === yesterday ? t("昨天") : compactDay(date, language);
   const stats = weeklyWorkouts(classified.map(({ row }) => row.payload), today);
+  const trainedLegs = classified.some(({ row, type, mainMuscles }) => row.payload.day >= currentWeek
+    && type === "main" && mainMuscles?.includes("legs"));
   const moveWeek = (direction: number) => {
     const next = shiftDay(day, direction * 7);
     selectDay(next > today ? today : next);
@@ -375,7 +376,7 @@ export function TrainingPage({ today, day, selectDay, rows, presets, edit, remov
         <div className="calendar-grid training-dates" role="group" aria-label={en ? "Monday to Sunday training" : "周一至周日训练"}>
           {calendarDays(start, end).map((date, index) => {
             const future = date > today;
-            const { tags } = calendarWorkoutSummary(classified.filter(({ row }) => row.payload.day === date), language);
+            const { tags } = calendarWorkoutSummary(classified.filter(({ row }) => row.payload.day === date), language, true);
             const cardType = trainingCardOrder.find((type) => tags.some((tag) => tag.type === type));
             const description = future ? (en ? "Future date" : "未来日期")
               : tags.map(({ label }) => label).join(en ? ", " : "、") || (en ? "No workout logged" : "未记训练");
@@ -408,7 +409,7 @@ export function TrainingPage({ today, day, selectDay, rows, presets, edit, remov
         <div className="training-stats">
           <div><span>{language === "en" ? "Main strength" : "主要力量训练"}</span><strong>{stats.strength} <small>{t("/ 4–5 天")}</small></strong><progress aria-label={language === "en" ? "Main strength days this week" : "本周主要力量训练天数"} max={5} value={Math.min(5, stats.strength)}/></div>
           <div><span>{t("篮球")}</span><strong>{stats.basketball} <small>{t("/ 2 天")}</small></strong><progress aria-label={t("本周篮球天数")} max={2} value={Math.min(2, stats.basketball)}/></div>
-          <div><span>{t("腿部")}</span><strong className="leg-status">{stats.muscles.legs.size ? t("已训练") : t("待训练")}</strong><small>{t("每周至少 1 天")}</small></div>
+          <div><span>{t("腿部")}</span><strong className="leg-status">{trainedLegs ? t("已训练") : t("待训练")}</strong><small>{t("每周至少 1 天")}</small></div>
         </div>
         <WorkoutAnalytics rows={rows} today={today} classified={classified} dailyStart={start}
           moveWeek={moveWeek} resetWeek={returnToCurrentWeek}/>
