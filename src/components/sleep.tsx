@@ -272,7 +272,7 @@ export function SleepPage({ view, day, today, select, rows, profile, steps, wind
       <p className="sleep-caption" role={readFailed ? "status" : undefined}>{chartNote}</p>
     </section>
     <SleepAnalytics nights={view.nights} day={day}/>
-    <HealthAdvice steps={steps} view={view} rows={rows} profile={profile} day={day} today={today} showMuse={false}/>
+    <HealthAdvice steps={steps} view={view} rows={rows} profile={profile} day={day} today={today} showMuse={false} hideSleep/>
     {view.sync && <SleepSyncStatus sync={view.sync} today={today}/>}
     {daily && <section className="card padded sleep-report">
       <CardHead title={en ? "Muse nightly analysis" : "Muse 当晚分析"} icon="sparkle"/>

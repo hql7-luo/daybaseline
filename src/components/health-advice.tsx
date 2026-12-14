@@ -219,8 +219,10 @@ function SleepEvidence({ summary, status, en }: { summary: HealthSummary; status
   </section>;
 }
 
-export function HealthAdvice({ overview = false, assessment, view, rows, profile, day, today, showMuse = true, steps, training = false, saveTrainingCycle, now }: {
+export function HealthAdvice({ overview = false, assessment, view, rows, profile, day, today, showMuse = true, steps, training = false, saveTrainingCycle, now, hideSleep = false }: {
   overview?: boolean; assessment?: ReturnType<typeof sleepQuality> | null; view: SleepView; rows: Row[]; profile: Profile; day: string; today: string; steps: StepIndex; showMuse?: boolean;
+  /** The sleep page already shows the sleep findings above, so it leaves them out here. */
+  hideSleep?: boolean;
   training?: boolean; saveTrainingCycle?: SaveTrainingCycle; now?: Date;
 }) {
   const { language } = useLanguage();
@@ -296,7 +298,7 @@ export function HealthAdvice({ overview = false, assessment, view, rows, profile
       {evidenceToggle}
     </> : <>
       <div className="health-priority" aria-live="polite">
-        {advice.priorities.map((item) => <p key={item.code} data-advice={item.code}>
+        {advice.priorities.filter((item) => !hideSleep || item.category !== "sleep").map((item) => <p key={item.code} data-advice={item.code}>
           {en ? item.finding_en : item.finding_zh} {item.action_en && <AdviceAction text={en ? item.action_en : item.action_zh}
             emphasis={en ? item.emphasis_en : item.emphasis_zh}/>}
         </p>)}

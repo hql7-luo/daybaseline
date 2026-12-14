@@ -105,11 +105,17 @@ export function nutritionSources(entries: FoodDraft[], macro: Macro) {
   return Array.from(sources.values()).sort((a, b) => (b.grams ?? -1) - (a.grams ?? -1));
 }
 
+// Count units sometimes arrive in English from imports. Show them in the reader's language.
+const ENGLISH_COUNT_UNITS: Record<string, string> = {
+  serving: "份", piece: "个", slice: "片", cup: "杯", bowl: "碗", scoop: "勺", can: "罐", bottle: "瓶", packet: "包",
+};
+
 export function portionText(entry: FoodDraft, language: Language = "zh") {
   const amount = number.format(entry.amount);
-  const label = translate(language, entry.unit);
-  const plural = language === "en" && label !== entry.unit && entry.amount !== 1 && label !== "tsp" && label !== "tbsp";
-  const spaced = language === "en" || /^[a-z]+$/i.test(entry.unit) ? " " : "";
+  const english = ENGLISH_COUNT_UNITS[entry.unit.toLowerCase()];
+  const label = english && language === "zh" ? english : translate(language, entry.unit);
+  const plural = language === "en" && (label !== entry.unit || english !== undefined) && entry.amount !== 1 && label !== "tsp" && label !== "tbsp";
+  const spaced = language === "en" || /^[a-z]+$/i.test(label) ? " " : "";
   const grams = entry.grams === null || entry.unit === "g" ? "" :
     ` · ${entry.estimatedPortion ? translate(language, "约 ") : ""}${number.format(entry.grams)} g`;
   const basis = entry.weightBasis && {

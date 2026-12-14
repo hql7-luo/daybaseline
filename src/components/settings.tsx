@@ -122,8 +122,11 @@ function ProfileForm({ profile, latest, records, today, save, steps }: {
         </select></Field>
         <Field label={t("身高（cm）")}><input type="number" inputMode="decimal" step="any" min="100" max="250" required value={draft.height || ""}
           onChange={(e) => update({ height: Number(e.target.value) })}/></Field>
-        <Field label={t("体重（kg）")}><input type="number" inputMode="decimal" step="any" min="25" max="500" required value={draft.weight || ""}
-          onChange={(e) => update({ weight: Number(e.target.value) })}/></Field>
+        <Field label={t("初始体重（kg）")}><input type="number" inputMode="decimal" step="any" min="25" max="500" required value={draft.weight || ""}
+          onChange={(e) => update({ weight: Number(e.target.value) })}/>
+          {latest !== undefined && Math.abs(latest - draft.weight) >= .05 && <small className="fine">{en
+            ? `Latest weigh-in ${number.format(latest)} kg. Daily energy uses the latest weigh-in.`
+            : `最新称重 ${number.format(latest)} kg，每日热量按最新称重计算。`}</small>}</Field>
         <Field label={t("目标体重（kg）")}><input type="number" inputMode="decimal" step="any" min="25" max="500" required value={draft.goalWeight || ""}
           onChange={(e) => update({ goalWeight: Number(e.target.value) })}/></Field>
         <Field label={t("目标日期")}><input type="date" required value={draft.goalDay} onChange={(e) => update({ goalDay: e.target.value })}/></Field>
@@ -188,7 +191,7 @@ function ProfileForm({ profile, latest, records, today, save, steps }: {
         </div>
       </div>
       <Field label={language === "en" ? "Sleep goal (hours, optional)" : "睡眠目标（小时，可选）"}>
-        <input type="number" inputMode="decimal" min="4" max="14" step="0.25"
+        <input type="number" inputMode="decimal" min="4" max="14" step="0.25" placeholder={language === "en" ? "Default 7 hours" : "默认 7 小时"}
           value={draft.sleepGoalMinutes === undefined ? "" : draft.sleepGoalMinutes / 60}
           onChange={(e) => update({ sleepGoalMinutes: e.target.value ? Math.round(Number(e.target.value) * 60) : undefined })}/>
       </Field>
@@ -296,6 +299,8 @@ export function SettingsPage({ profile, latest, today, auth, store, steps, provi
         <div className="capability-line"><span>{t("AI 文字解析")}</span><span>{providers.ai ? t("已启用") : t("本地解析可用")}</span></div>
         <div className="capability-line"><span>{t("AI 照片识别")}</span><span>{providers.vision ? t("已启用") : t("待配置")}</span></div>
         <div className="capability-line"><span>{t("在线 USDA")}</span><span>{providers.usda ? t("已启用") : t("本地食物库可用")}</span></div>
+        {!providers.vision && <p className="fine">{language === "en" ? "Foods marked “Image estimate” come from outside imports and are not affected by this setting."
+          : "饮食里标为「图片识别估算」的条目来自外部导入，不受这项设置影响。"}</p>}
         <p className="fine">{t("iPhone 用 Safari 打开，点「分享」，再选择「添加到主屏幕」。")}</p>
       </section>
     </div>

@@ -14,7 +14,7 @@ import { Button, CardHead, ErrorText, Field, Modal } from "./ui";
 export function ProgressAnalytics({ rows, profile, today, steps }: { rows: Row[]; profile: Profile; today: string; steps: StepIndex }) {
   const { language, t } = useLanguage();
   const en = language === "en";
-  const [range, setRange] = useState<ProgressRange>(90);
+  const [range, setRange] = useState<ProgressRange>(30);
   const [selected, setSelected] = useState<string>();
   const data = useMemo(() => weeklyProgress(rows, profile, today, range, steps), [rows, profile, today, range, steps]);
   const balanceLabel = en ? "Estimated daily balance" : "日均估算热量差";
@@ -38,12 +38,13 @@ export function ProgressAnalytics({ rows, profile, today, steps }: { rows: Row[]
         `${data.change > 0 ? "+" : ""}${number.format(data.change)} kg`}</strong></div>
     </div>
     <div className="analytics-group"><h3>{balanceLabel} · kcal</h3>
-      <AnalyticsPlot unit="kcal" label={balanceLabel} kind="bars" zero selectedDay={selectedWeek} onSelectDay={setSelected}
-        series={[{ label: en ? "Deficit" : "缺口", color: "var(--flexible-deficit)" },
-          { label: en ? "Surplus" : "盈余", color: "var(--flexible-surplus)" }]}
+      {/* Same convention as the overview: intake minus burn, so a deficit sits below zero in blue. */}
+      <AnalyticsPlot unit="kcal" label={balanceLabel} kind="bars" zero magnitude selectedDay={selectedWeek} onSelectDay={setSelected}
+        series={[{ label: en ? "Deficit" : "缺口", color: "var(--blue)" },
+          { label: en ? "Surplus" : "盈余", color: "var(--orange)" }]}
         points={points.map((point, i) => {
           const value = data.weeks[i].deficit;
-          return { ...point, valueLabel: balanceAmount(value, t), values: [value != null && value >= 0 ? value : null, value != null && value < 0 ? value : null] };
+          return { ...point, valueLabel: balanceAmount(value, t), values: [value != null && value >= 0 ? -value : null, value != null && value < 0 ? -value : null] };
         })}/>
     </div>
     <div className="analytics-group"><h3>{weightLabel} · kg</h3>
@@ -56,8 +57,8 @@ export function ProgressAnalytics({ rows, profile, today, steps }: { rows: Row[]
       `有 ${data.matchedWeeks} 个完整周同时达到分布足够的三次称重和三个可估算缺口日，可结合两图复核 TDEE 校准。`}</p>
     <details className="analytics-food-sources">
       <summary>{en ? "How to read these charts" : "图表阅读说明"}</summary>
-      <p className="fine">{en ? "Weeks end by yesterday. Negative values mean a surplus. Partial food logs can overstate deficits, and water can affect short-term weight."
-        : "统计截至昨天，负值表示盈余。饮食未记全可能高估缺口，短期体重也会受水分影响。"}</p>
+      <p className="fine">{en ? "Weeks end by yesterday. Bars below zero are deficits and bars above zero are surpluses. Partial food logs can overstate deficits, and water can affect short-term weight."
+        : "统计截至昨天，0 以下的蓝柱是缺口，0 以上的橙柱是盈余。饮食未记全可能高估缺口，短期体重也会受水分影响。"}</p>
     </details>
   </section>;
 }

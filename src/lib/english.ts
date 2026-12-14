@@ -282,6 +282,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "编辑体重": "Edit weight",
   "保存体重": "Save weight",
   "体重（kg）": "Weight (kg)",
+  "初始体重（kg）": "Starting weight (kg)",
   "数据不足": "Need more entries",
   "持平": "Steady",
   "下降": "Down",

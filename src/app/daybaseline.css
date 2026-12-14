@@ -22,7 +22,7 @@
 .db2 .brand,.db2 .top,.db2 .tools,.db2 .heading,.db2 .datebar,.db2 .dateText,.db2 .primary,.db2 .secondary,.db2 .link,.db2 .iconbtn,.db2 .stats,.db2 .line,.db2 .legend,.db2 .legend span,.db2 .tag,.db2 .tabs,.db2 nav a,.db2 .sideFoot button,.db2 .headTitle,.db2 .cardHead,.db2 h2,.db2 .numberRow,.db2 .nextLift,.db2 .choiceLine,.db2 .insightLink,.db2 .toast,.db2 .sheet>header,.db2 .switchRow,.db2 .fieldTop{display:flex;align-items:center}
 .db2 .brand{gap:10px;font-size:20px;font-weight:700;letter-spacing:-.85px;margin:0 7px 37px}
 .db2 .brand span,.db2 .iconadd,.db2 .theme,.db2 .place,.db2 .account>span{display:grid;place-items:center;flex:none}
-.db2 .brand span{width:36px;height:36px;border-radius:11px;background:linear-gradient(145deg,#15adff,#096ef5 78%);box-shadow:0 3px 8px #1866e424;color:white}
+.db2 .brand span{width:36px;height:36px;border-radius:11px;background:#0a74e8;color:white}
 .db2 nav{display:grid;gap:6px}.db2 nav a,.db2 .sideFoot button{gap:14px;padding:12px 17px;border-radius:12px;font-size:16px;color:var(--ink2);font-weight:500}
 .db2 nav a svg,.db2 .sideFoot svg{color:var(--sub)}.db2 nav a[aria-current]{background:color-mix(in srgb,var(--blue) 11%,transparent);color:var(--deepblue);font-weight:650}.db2 nav a[aria-current] svg{color:inherit}
 .db2 .sideFoot{margin-top:auto}.db2 .sideFoot button{width:100%;font-size:14px;gap:10px;padding:13px 11px}.db2 .sideFoot .account{border-top:1px solid var(--line);border-radius:0;margin-top:12px;text-align:left;padding:20px 5px 3px}.db2 .account>span{width:37px;height:37px;background:var(--panel);border-radius:50%}.db2 .account small{font-size:12px;margin-top:2px}.db2 .account>svg,.db2 .switch{margin-left:auto}
@@ -258,6 +258,12 @@
 .day-content{max-width:1320px;margin:0 auto;padding-bottom:32px;min-width:0}
 .day-shell .card{border-radius:var(--radius);box-shadow:var(--shadow);border-color:var(--border)}
 .day-shell .dialog{border-radius:var(--radius)}
+/* Older pages use the overview's look: no grey header band, overview title size and padding, and the overview's macro and sleep colors. */
+:root,:root[data-theme=dark]{--nutrition-protein:var(--protein);--nutrition-carbs:var(--carbs);--nutrition-fat:var(--fat);--sleep-core:var(--core);--sleep-deep:var(--deep);--sleep-rem:var(--rem)}
+.day-content .card:where(.padded,.weight-card,.today-workouts,.budget-card,.meals-card){--card-padding-inline:var(--pad);padding:22px var(--pad) var(--pad)}
+.day-content .card:where(.padded,.weight-card,.today-workouts,.budget-card,.meals-card)>.card-head:first-child{margin:0 0 15px;padding:0;border-bottom:0;border-radius:0;background:none}
+.day-content .card-head h2{font-size:18px;font-weight:650;letter-spacing:-.4px}
+.day-content .card-head h2>svg{color:var(--blue)}
 .db2 .brand{padding:0;background:none;min-height:0}
 .db2 .top{max-width:1320px;margin:auto;flex-wrap:wrap}
 .db2 .tools{flex:none}
@@ -267,6 +273,10 @@
 .db2 aside{z-index:30}
 .db2 .trainingTile .trainName{overflow-wrap:anywhere}
 .journal-review{margin-top:var(--gap)}
+/* Calendar: in range blue, deficit below range orange, deficit above range purple. */
+.calendar-day.balance-below{color:var(--orange);background:color-mix(in srgb,var(--orange) 11%,var(--card))}
+.calendar-day.balance-above{color:var(--purple);background:color-mix(in srgb,var(--purple) 11%,var(--card))}
+.db2 .weight .weightJump{margin:-6px 0 10px;color:var(--orange)}
 .journal-review>summary{padding:12px 4px;color:var(--deepblue);font-size:15px;cursor:pointer}
 .db2-sheet .macro-source-share{grid-column:1/-1;width:100%}
 .db2-sheet .macro-source-row{display:flex;justify-content:space-between;gap:12px}

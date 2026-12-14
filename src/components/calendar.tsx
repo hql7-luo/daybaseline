@@ -58,7 +58,7 @@ const healthCopy = {
 };
 
 type CalendarProps = { rows: Row[]; profile: Profile; today: string; addFood: (day: string) => void };
-export type CalendarCell = { day: string; label: string; value?: string; caption?: string; trainingTags?: TrainingTag[]; foodSummary?: string; partial?: boolean; flexible?: FlexibleMealSource; flexibleTitle?: string; event?: HealthEvent["category"]; tone?: "balance-in-range" | "balance-neutral" | "recorded" | "training" | "sleep" | "weight" | "steps" | "missing" };
+export type CalendarCell = { day: string; label: string; value?: string; caption?: string; trainingTags?: TrainingTag[]; foodSummary?: string; partial?: boolean; flexible?: FlexibleMealSource; flexibleTitle?: string; event?: HealthEvent["category"]; tone?: "balance-in-range" | "balance-below" | "balance-above" | "balance-neutral" | "recorded" | "training" | "sleep" | "weight" | "steps" | "missing" };
 
 // Period totals label the dates used for each estimate.
 function EnergyFigures({ intake, target, expenditure, shortfall }: {
@@ -113,9 +113,10 @@ function balanceCell(stats: CalendarDayStats, today: string, language: Language,
     energy?.unestimatedWorkouts ? energyCopy[language].trainingPartial : null].filter(Boolean).join(" · ");
   const status = dailyDeficitStatus(estimate, shortfall !== null, day, today, stats.deficitGoal);
   const rangeLabel = status === "met" ? (language === "en" ? "In goal range" : "目标区间内")
-    : status === "below" || status === "above" ? (language === "en" ? "Outside goal range" : "目标区间外") : "";
+    : status === "below" ? (language === "en" ? "Below goal range" : "低于目标区间")
+    : status === "above" ? (language === "en" ? "Above goal range" : "高于目标区间") : "";
   return { day, label: rangeLabel ? `${label} · ${rangeLabel}` : label, value, caption: t(kind) + (shortfall === null ? "*" : ""),
-    tone: status === "met" ? "balance-in-range" : "balance-neutral" };
+    tone: status === "met" ? "balance-in-range" : status === "below" ? "balance-below" : status === "above" ? "balance-above" : "balance-neutral" };
 }
 
 export function CalendarGrid({ days, selected, today, monthLabel, select, food = false }: {

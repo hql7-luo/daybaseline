@@ -1,27 +1,18 @@
-import { useId } from "react"
 import type { Muscle } from "../../lib/model"
 
 // Original vector drawing for the overview. The tones encode roles, never load.
 export function Posterior({groups, primary}: { groups: Muscle[]; primary: ReadonlySet<Muscle> }) {
-  const id = useId()
   const tone = (part?: Muscle) => !part || !groups.includes(part) ? "rest"
     : primary.has(part) ? "main" : "support"
-  const fill = (part?: Muscle) => "url(#" + id + "-" + tone(part) + ")"
   const palette = {
     rest: "var(--anatomy)",
     main: "var(--teal)",
     support: "color-mix(in srgb, var(--teal) 52%, var(--anatomy))",
   }
+  // Flat fills only, matching the plain front view.
+  const fill = (part?: Muscle) => palette[tone(part)]
   return <svg aria-hidden="true" className="bodyMap posterior" viewBox="0 0 200 360"
     fill={fill()} stroke="var(--card)" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">
-    <defs>
-      {Object.entries(palette).map(([name, color]) =>
-        <linearGradient id={id+"-"+name} key={name} x1="0" y1="0" x2=".9" y2="1">
-          <stop stopColor={"color-mix(in srgb,"+color+" 82%,white)"}/>
-          <stop offset=".48" stopColor={color}/>
-          <stop offset="1" stopColor={"color-mix(in srgb,"+color+" 83%,#203c55)"}/>
-        </linearGradient>)}
-    </defs>
 
     {/* Neutral head, ears and nape */}
     <path d="M89 32L88 49Q100 65 112 49L111 32Z"/>

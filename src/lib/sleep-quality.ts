@@ -191,8 +191,13 @@ export function sleepSchedule(quality: ReturnType<typeof sleepQuality>, now: Dat
   const current = local < 360 ? local + 1440 : local;
   const start = Math.ceil(Math.max(onset - advance, current + 30) / 5) * 5;
   if (start > onset + 60) return null;
+  // Time asleep if sleep starts at the window's opening and you wake at your usual time.
+  let wakeAt = wake;
+  while (wakeAt <= start) wakeAt += 1440;
+  const expected = wakeAt - start;
   return { prepare: clockLabel(start - 30), in_bed: clockLabel(start - 15), asleep_from: clockLabel(start),
     asleep_until: clockLabel(start + 30), usual_onset: clockLabel(bedtime), usual_wake: clockLabel(wake),
+    expected_sleep_minutes: expected <= 960 ? expected : null,
     advance_minutes: Math.max(0, onset - start), windows: [{ days: 7, nights: week.nights }] };
 }
 
@@ -219,8 +224,9 @@ export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, training
       if (schedule) {
         emphasisZh = `${schedule.prepare} 开始准备，${schedule.in_bed} 上床，${schedule.asleep_from}–${schedule.asleep_until} 尝试入睡`;
         emphasisEn = `wind down at ${schedule.prepare}, get into bed at ${schedule.in_bed}, and aim for sleep around ${schedule.asleep_from}–${schedule.asleep_until}`;
-        actionZh = `今晚 ${emphasisZh}。`;
-        actionEn = `Tonight, try to ${emphasisEn}.`;
+        const expected = schedule.expected_sleep_minutes;
+        actionZh = `今晚 ${emphasisZh}。${expected ? `按平时 ${schedule.usual_wake} 起床，约可睡 ${minutes(expected, false)}。` : ""}`;
+        actionEn = `Tonight, try to ${emphasisEn}.${expected ? ` Waking at your usual ${schedule.usual_wake}, that is about ${minutes(expected, true)} of sleep.` : ""}`;
       } else {
         actionZh = current ? "睡前留约 30 分钟放松。" :
           "下一晚可以按平常的作息留约 30 分钟做睡前准备。";

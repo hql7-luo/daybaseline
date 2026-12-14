@@ -60,11 +60,14 @@ export const nutritionCopy = {
 export function FoodMacros({ total, partial = false }: { total: Nutrition | null; partial?: boolean }) {
   const { language, t } = useLanguage();
   const en = language === "en";
+  // Calories with all three macros at 0 g usually means the macros were never entered, not that they are zero.
+  const missing = total !== null && total.kcal >= 20 && MACROS.every((macro) => total[macro] === 0);
   return <p className="food-macros">
     {MACROS.map((macro) => <span className={"macro " + macro} key={macro}>
-      {t(NUTRIENT_LABEL[macro])} {total === null ? (en ? "Unknown" : "未知") : number.format(total[macro]) + " g"}
+      {t(NUTRIENT_LABEL[macro])} {total === null ? (en ? "Unknown" : "未知") : missing ? "—" : number.format(total[macro]) + " g"}
     </span>)}
-    {total !== null && partial && <small>{en ? "Partial total" : "部分未知"}</small>}
+    {missing ? <small>{en ? "Macros not entered · check this food" : "未填三大营养素 · 待核对"}</small> :
+      total !== null && partial && <small>{en ? "Partial total" : "部分未知"}</small>}
   </p>;
 }
 

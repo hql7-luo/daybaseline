@@ -1,4 +1,4 @@
-import {useState,useLayoutEffect,useRef,useId,type KeyboardEvent} from 'react'
+import {useState,useLayoutEffect,useRef,type KeyboardEvent} from 'react'
 import {md,num,weekday} from './data'
 import {useLanguage} from '../language'
 import {Empty,tint} from './ui'
@@ -50,7 +50,6 @@ export function Plot({data,unit,color='blue',bars=false,height:preferred=180,com
   const en=language==='en'
   const {ref,width:w,measuredHeight,index,pick,clamp,keyboard,pinned}=useGraph(data.length,data.at(-1)?.day,stretch)
   const height=stretch&&measuredHeight?measuredHeight:preferred
-  const id=useId()
   const valid=data.flatMap(d=>d.value==null?[]:[d.value])
   if(!valid.length){
     const reason=deficitBand ? (en?'Insufficient data · No day has both intake and burn estimates':'数据不足 · 没有同时具备摄入和消耗估算的日期') : null
@@ -77,12 +76,10 @@ export function Plot({data,unit,color='blue',bars=false,height:preferred=180,com
     })
     return groups
   }
-  // Keep weighing gaps missing in the data. Connect only the two observed ends,
-  // with a single background fill so a missed day never cuts a white stripe.
+  // Keep weighing gaps missing in the data. A dashed line joins the two observed ends;
+  // nothing is filled underneath, so a gap never looks like recorded data.
   const lines=bars?[]:runs('value')
   const weight=unit==='kg'&&!bars
-  const weightFill=weight?lines.map((ps,i)=>curve(ps).replace(/^M/,i?'L':'M')).join(' ')+
-    ' L'+lines.at(-1)!.at(-1)![0]+' '+base+' L'+lines[0][0][0]+' '+base+' Z':''
   const count=deficitBand?data.length:Math.min(data.length,Math.max(3,Math.floor(inner/65)+1),7)
   const labels=Array.from({length:count},(_,i)=>Math.round(i*(data.length-1)/Math.max(1,count-1)))
   const ticks=bars?Array.from({length:Math.round((high-min)/step)+1},(_,i)=>min+step*i):Array.from({length:5},(_,i)=>min+step*i)
@@ -95,8 +92,7 @@ export function Plot({data,unit,color='blue',bars=false,height:preferred=180,com
     onPointerMove={e=>{if(e.pointerType!=='mouse'||!pinned.current)pick(position(e))}} onPointerLeave={()=>{if(!pinned.current)pick(null)}}
     onClick={e=>{const i=position(e);pinned.current=!(pinned.current&&index===i);pick(pinned.current?i:null)}}>
     <svg width="100%" height={height} viewBox={'0 0 '+w+' '+height} aria-hidden>
-      <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop stopColor="var(--tint)" stopOpacity=".22"/><stop offset="1" stopColor="var(--tint)" stopOpacity=".008"/></linearGradient></defs>
-      {ticks.map(t=><g key={t}><path d={'M'+left+' '+y(t)+'h'+inner} stroke={bars&&t===0?'var(--sub)':'var(--line)'} strokeDasharray={bars&&t===0?'':'3 4'}/>{!compact&&<text x={left-9} y={y(t)+4} textAnchor="end">{unit==='kg'?t.toFixed(1):num(t)}</text>}</g>)}
+      {ticks.map(t=><g key={t}><path d={'M'+left+' '+y(t)+'h'+inner} stroke={bars&&t===0?'var(--sub)':'var(--line)'} strokeDasharray={bars&&t===0?'':'3 4'}/>{!compact&&<text x={left-9} y={y(t)+4} textAnchor="end">{unit==='kg'?t.toFixed(1):num(deficitBand?Math.abs(t):t)}</text>}</g>)}
       {labels.map((i,j)=><text key={i} x={x(i)} y={height-3} textAnchor={deficitBand?'middle':!j?'start':j===labels.length-1?'end':'middle'}>{deficitBand?dayLabel(data[i].day,en):md(data[i].day)}</text>)}
       {deficitBand&&<rect className="goalBand" x={left} y={y(-deficitBand.min)} width={inner} height={y(-deficitBand.max)-y(-deficitBand.min)} fill="var(--teal)" opacity=".12"/>}
       {bars?data.map((p,i)=>{
@@ -107,9 +103,7 @@ export function Plot({data,unit,color='blue',bars=false,height:preferred=180,com
         const barHeight=Math.max(4,Math.abs(zero-y(p.value)))
         return <rect key={i} rx={Math.min(4,dx*.18,barHeight/2)} x={x(i)-width/2} y={p.value>0?zero-barHeight:zero} width={width} height={barHeight} fill={p.value>0?'var(--orange)':deficitBand?'var(--blue)':'var(--teal)'} opacity={p.partial ? .34 : p.day===today ? .55 : .85}/>
       }):<>
-      {weight&&<path className="weightArea" d={weightFill} fill={'url(#'+id+')'}/>}
       {lines.map((ps,i)=><g key={i}>
-        {!weight&&<path d={curve(ps)+' L'+ps.at(-1)![0]+' '+base+'L'+ps[0][0]+' '+base+'Z'} fill={'url(#'+id+')'}/>}
         {weight&&i>0&&<path className="weightGap" d={'M'+lines[i-1].at(-1)!.join(' ')+' L'+ps[0].join(' ')} fill="none" stroke="var(--tint)" strokeOpacity=".65" strokeWidth="2" strokeDasharray="4 4"/>}
         <path d={curve(ps)} strokeWidth="2.6" stroke="var(--tint)" fill="none" strokeLinejoin="round" strokeLinecap="round"/>
       </g>)}

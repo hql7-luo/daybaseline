@@ -308,7 +308,8 @@ html[data-theme="dark"] .calendar-page {
 .analytics-value-label, .analytics-target-label, .analytics-segment-label { position: absolute; pointer-events: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .analytics-value-label { transform: translate(-50%, calc(-100% - 5px)); font-size: var(--type-axis); font-weight: 670; color: var(--text); }
 .analytics-value-label[data-partial="true"] { color: var(--muted); }
-.analytics-target-label { inset-inline-end: 1px; transform: translateY(3px); padding: 0 .24rem; background: var(--panel); color: var(--muted); font-weight: 650; font-size: var(--type-axis); }
+/* Left edge, so it never sits on top of today's value label at the right end. */
+.analytics-target-label { inset-inline-start: 1px; transform: translateY(3px); padding: 0 .24rem; background: var(--card, var(--panel)); color: var(--muted); font-weight: 650; font-size: var(--type-axis); }
 .analytics-segment-label { transform: translate(-50%, -50%); font-size: var(--type-axis); font-weight: 670; color: #fff; }
 :root[data-theme="dark"] .analytics-segment-label { color: #102646; }
 .nutrition-chart .analytics-live-line { stroke-dasharray: 3 5; opacity: .65; }

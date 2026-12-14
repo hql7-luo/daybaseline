@@ -494,6 +494,8 @@ function InsightsCard({ rows, today, focus, favorites, historyLinks, saveHistory
   const focusedKey = focusedMove ? exerciseKey({ ...focusedMove, exerciseId: linkedExerciseId(focusedMove, historyLinks) }) : undefined;
   const selectedEntry = filtered.find(([key]) => key === selected)
     ?? (focus ? filtered.find(([key, choice]) => choice.exerciseId === focus || key === focusedKey) : undefined)
+    // Prefer a lift with a known setup; legacy entries with an unknown setup are a last resort.
+    ?? filtered.find(([key, choice]) => comparable.has(key) && choice.mode !== "unknown")
     ?? filtered.find(([key]) => comparable.has(key)) ?? filtered[0];
   const activeView = view ?? (choices.length ? "performance" : "frequency");
   const anyExercise = activeView === "volume" && (volumeAll || !selectedEntry);

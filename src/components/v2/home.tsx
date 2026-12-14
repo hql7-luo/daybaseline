@@ -1,4 +1,4 @@
-import {useState,useId,useMemo} from 'react'
+import {useState,useMemo} from 'react'
 import {I,Head,Stat,Rail,Tag,useApp,Legend,tint,Tabs} from './ui'
 import {useLanguage} from '../language'
 import type {Result} from './analysis'
@@ -32,6 +32,7 @@ function energyLabel(signed:number|null,en:boolean){
   if(Math.round(Math.abs(signed))===0)return en?'balance':'热量平衡'
   return signed<0?(en?'deficit':'缺口'):(en?'surplus':'盈余')
 }
+const capital=(text:string)=>text.charAt(0).toUpperCase()+text.slice(1)
 function balanceText(signed:number|null,en:boolean){
   if(signed==null)return en?'Not available':'暂无估算'
   if(Math.round(Math.abs(signed))===0)return en?'Balanced':'平衡'
@@ -52,9 +53,10 @@ function EnergySummary(){
   const dailyNote=isToday
     ? daily==null?(en?'Log food to estimate':'记录后可估算'):(en?'Based on intake so far':'按已记录摄入估算，非最终值')
     : reviewLabel(dayReview,en)+(dayReview.comparable?' · '+goals[verdict]:'')
-  const label=en?(isToday?'Projected ':'Estimated '):(isToday?'全天预计':'当日估算')
+  // Today's value is intake so far minus the estimated full-day burn, so it is not a projection.
+  const heading=en?(isToday?capital(energyLabel(daily,en))+' so far':'Estimated '+energyLabel(daily,en)):(isToday?'目前':'当日估算')+energyLabel(daily,en)
   return <button className="energySummary" onClick={()=>open({type:'energy'})}>
-    <span className="energyHeading">{label}{energyLabel(daily,en)}</span>
+    <span className="energyHeading">{heading}</span>
     <strong className="energyValue">{num(daily==null?null:Math.abs(daily))} <small>kcal</small></strong>
     <small className="estimateNote">{dailyNote}</small>
     <span className="weekHeading">{en?'7-day avg. ':'近 7 日日均'}{energyLabel(mean,en)}<small>{week.estimatedDays}/7{en?'':' 天'}</small></span>
@@ -70,7 +72,6 @@ function EnergySummary(){
 export function Nutrition({overview=false}:{overview?:boolean}){
   const {en}=useLabels()
   const {day,tags,stats:s,remaining,open,go,isToday}=useApp()
-  const id=useId()
   const ratio=Math.max(0,Math.min(1,(s.kcal??0)/(s.target||1)))
   return <section className={'card nutrition'+(overview?' overviewNutrition':'')}>
     <Head title={en?(isToday?'Today’s nutrition':'Nutrition'):(isToday?'今日营养':'当日营养')} icon="flame" color="coral" more={overview?()=>go('food'):undefined}>
@@ -78,9 +79,9 @@ export function Nutrition({overview=false}:{overview?:boolean}){
     </Head>
     <div className="nutritionBody">
       <button className="energy" onClick={()=>open({type:'energy'})} aria-label={en?'Calorie details':'查看热量明细'}>
-        <svg viewBox="0 0 180 180" aria-hidden><defs><linearGradient x1="0" y1="0" x2=".96" y2=".85" id={id}><stop stopColor="var(--ring1)"/><stop offset=".55" stopColor="var(--ring2)"/><stop offset="1" stopColor="var(--blue)"/></linearGradient></defs>
+        <svg viewBox="0 0 180 180" aria-hidden>
           <circle cx="90" cy="90" r="79" stroke="var(--track)" strokeWidth="15" fill="none"/>
-          {ratio>0&&<circle className="arc" cx="90" cy="90" r="79" stroke={'url(#'+id+')'} strokeWidth="15" strokeDasharray={ratio*496.37+' 500'} strokeLinecap="round" transform="rotate(-90 90 90)" fill="none"/>}
+          {ratio>0&&<circle className="arc" cx="90" cy="90" r="79" stroke="var(--blue)" strokeWidth="15" strokeDasharray={ratio*496.37+' 500'} strokeLinecap="round" transform="rotate(-90 90 90)" fill="none"/>}
         </svg>
         <span><small>{en?(remaining==null?'Pending':remaining<0?'Over budget':'Remaining'):remaining==null?'预算待估':remaining<0?'超出预算':overview?<>剩余<span className="ringDetail">摄入</span>预算</>:'剩余热量'}</small><strong className={overview&&remaining!=null&&Math.abs(remaining)>=1000?'longAmount':undefined}>{num(remaining==null?null:Math.abs(remaining))}</strong><small>kcal</small></span>
       </button>
@@ -118,7 +119,17 @@ export function Weight({large=false}:{large?:boolean}){
   const current=weight?(weight.day===day?(en?'Weigh-in':'当日称重'):(en?'Last weigh-in ':'最近称重 ')+md(weight.day)):(en?'No weigh-in':'未称重')
   const days=en?' days':' 天'
   const [range,set]=useState(30)
-  const data=daysTo(day,range).map(d=>({day:d,value:values.get(d)??null}))
+  // A jump of 2 kg or more within three days is more likely a scale or entry error than real change.
+  const jumps=new Map<string,number>()
+  let previous:{day:string;kg:number}|undefined
+  for(const d of daysTo(day,range)){
+    const kg=values.get(d)
+    if(kg==null)continue
+    if(previous&&(Date.parse(d)-Date.parse(previous.day))/864e5<=3&&Math.abs(kg-previous.kg)>=2)jumps.set(d,kg-previous.kg)
+    previous={day:d,kg}
+  }
+  const data=daysTo(day,range).map(d=>({day:d,value:values.get(d)??null,marker:jumps.has(d)}))
+  const jump=[...jumps].at(-1)
   const fortnight=daysTo(day,14).map(d=>values.get(d)??null)
   return <section className={'card weight'+(large?'':' overviewWeight')}>
     <Head title={en?'Weight trend':'体重趋势'} color="blue" icon="weight" more={large?undefined:()=>go('progress')}><Tabs items={[7,30,90]} value={range} set={set} label={en?'Weight chart range':'体重图范围'}/></Head>
@@ -127,11 +138,14 @@ export function Weight({large=false}:{large?:boolean}){
       {trend.kgPerWeek!=null&&trend.confidence==='supported'?<span className="trend" title={(en?'Last ':'最近 ')+trend.windowDays+days}>{weightTrendLabel(trend.kgPerWeek,language)}</span>:<small>{trend.confidence==='limited'?(en?'High variation':'波动较大'):(en?'Too few weigh-ins':'趋势样本不足')}</small>}
     </div>
     <small className="caption">{current} · {trend.windowDays}{en?'-day trend':' 天趋势'} · {trend.count}{en?(trend.count===1?' entry':' entries'):' 次记录'}</small>
+    {jump&&<small className="caption weightJump">{en
+      ?md(jump[0])+' is '+num(Math.abs(jump[1]),1)+' kg '+(jump[1]>0?'above':'below')+' the previous weigh-in. Check that it was entered correctly.'
+      :md(jump[0])+' 比前一次称重'+(jump[1]>0?'多':'少')+' '+num(Math.abs(jump[1]),1)+' kg，请核对是否记错。'}</small>}
     <Plot data={data} height={large?252:196} stretch={!large} unit="kg" label={en?'Daily weight':'每日体重'}/>
     {!large&&<div className="stats weightWindows">
       {[fortnight.slice(7),fortnight.slice(0,7)].map((values,i)=>{
         const count=values.filter(v=>v!=null).length
-        return <Stat key={i} title={(en?(i?'Prior 7d avg.':'7-day avg.'):(i?'前 7 天均重':'近 7 天均重'))+(count<7?' · '+count+days:'')} value={num(average(values),1)} unit="kg"/>
+        return <Stat key={i} title={(en?(i?'Prior 7d avg.':'7-day avg.'):(i?'前 7 天均重':'近 7 天均重'))+(count<7?' · '+count+(en?(count===1?' day':' days'):' 天'):'')} value={num(average(values),1)} unit="kg"/>
       })}
       <Stat title={en?'Weigh-ins':'区间称重'} value={data.filter(d=>d.value!=null).length+'/'+range} unit={en?'days':'天'}/>
     </div>}
@@ -299,14 +313,16 @@ export function Advice({onlyFood=false}:{onlyFood?:boolean}){
     {!onlyFood&&(rest?<Finding line={rest} sleep/>:isToday&&schedule&&<div className="insight sleepAdvice">
       <b>{en?'Tonight’s sleep plan':'今晚的睡眠安排'}</b>
       <p>{en?'Wind down at '+schedule.prepare+', get in bed at '+schedule.in_bed+' and aim to fall asleep around '+schedule.asleep_from+'–'+schedule.asleep_until+'.':
-        schedule.prepare+' 开始放松，'+schedule.in_bed+' 上床，'+schedule.asleep_from+'–'+schedule.asleep_until+' 尝试入睡。'}</p></div>)}
+        schedule.prepare+' 开始放松，'+schedule.in_bed+' 上床，'+schedule.asleep_from+'–'+schedule.asleep_until+' 尝试入睡。'}
+        {schedule.expected_sleep_minutes!=null&&(en?' Waking at your usual '+schedule.usual_wake+', that is about '+durationLabel(schedule.expected_sleep_minutes,en)+' of sleep.':
+          '按平时 '+schedule.usual_wake+' 起床，约可睡 '+durationLabel(schedule.expected_sleep_minutes,en)+'。')}</p></div>)}
   </section>
 }
 
 export function Balances(){
   const r=useApp(),{en,goals}=useLabels()
   return <section className="card balances"><Head title={en?'Calorie balance':'热量平衡'} icon="balance" color="teal" more={()=>r.go('progress')}/>
-    <RowBalance title={r.isToday?(en?'Projected':'全天预计'):(en?'Estimated':'当日估算')} value={r.balance.plotted} note={reviewLabel(r.dayReview,en)}/>
+    <RowBalance title={r.isToday?(en?'So far':'目前'):(en?'Estimated':'当日估算')} value={r.balance.plotted} note={reviewLabel(r.dayReview,en)}/>
     {[r.week,r.month].map(h=><RowBalance key={h.window} title={en?h.window+'-day avg.':'近 '+h.window+' 日日均'} value={h.estimatedAverage==null?null:-h.estimatedAverage} note={goals[h.goalStatus]+' · '+h.estimatedDays+'/'+h.window+(en?' days':' 天')}/>)}
     <button className="link" onClick={()=>r.open({type:'energy'})}>{en?'Burn and coverage':'查看消耗与覆盖率'}<I name="next" size={15}/></button>
   </section>

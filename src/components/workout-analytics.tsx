@@ -22,7 +22,8 @@ export function WorkoutAnalytics({ rows, today, classified, dailyStart, moveWeek
 }) {
   const { language, t } = useLanguage();
   const en = language === "en";
-  const [range, setRange] = useState<"week" | 7 | 30>("week");
+  // Last 7 days by default, so early in the week the muscle split is not nearly empty.
+  const [range, setRange] = useState<"week" | 7 | 30>(7);
   const [view, setView] = useState<"day" | "week">("day");
   const currentStart = weekStart(today);
   const stats = useMemo(() => workoutAnalytics(rows, today, range, dailyStart, classified), [rows, today, range, dailyStart, classified]);
