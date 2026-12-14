@@ -52,7 +52,10 @@ export function Plot({data,unit,color='blue',bars=false,height:preferred=180,com
   const height=stretch&&measuredHeight?measuredHeight:preferred
   const id=useId()
   const valid=data.flatMap(d=>d.value==null?[]:[d.value])
-  if(!valid.length)return <div ref={ref}><Empty>{en?'No records for this period.':'这个时段还没有可用记录'}</Empty></div>
+  if(!valid.length){
+    const reason=deficitBand ? (en?'Insufficient data · No day has both intake and burn estimates':'数据不足 · 没有同时具备摄入和消耗估算的日期') : null
+    return <div ref={ref}><Empty>{reason??(en?'No records for this period.':'这个时段还没有可用记录')}</Empty></div>
+  }
   const all=valid.concat(data.flatMap(d=>d.goal==null?[]:[d.goal]))
   // Deficit goals are stored as positive magnitudes. The chart plots intake minus burn.
   if(deficitBand)all.push(-deficitBand.min,-deficitBand.max)

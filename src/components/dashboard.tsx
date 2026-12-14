@@ -1,13 +1,13 @@
-import { Fragment, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useId, useMemo, useState, type ReactNode } from "react";
 import { useLanguage } from "./language";
+import { useApp } from "./v2/ui";
+import { reviewLabel } from "./v2/review-label";
 import { MEALS, MEAL_LABELS, MUSCLE_LABELS, WORKOUT_LABELS, workoutMuscles,
   type LogRow, type Meal, type Nutrition, type Profile, type Row, type Workout } from "../lib/model";
 import { foodTotals, MACROS, NUTRIENT_LABEL, number, nutritionEvidence, nutritionOriginLabels, nutritionSources, portionText, remainingCaloriesAsCarbs, round, sourceLabel, sum, whole,
   type Macro } from "../lib/nutrition";
 import { historicalEnergyStats, type CalendarDayStats } from "../lib/calendar";
 import { compactDay, dateTitle } from "../lib/dates";
-import { reviewYesterdayFood, wasFoodReviewHandled, type FoodReviewSnapshot } from "../lib/food-reminder";
-import { readLocalDraft, writeLocalDraft } from "../lib/local-draft";
 import { analyticsRows } from "../lib/analytics";
 import { flexibleAdvice, flexibleMealOverview, flexibleMealPlan, flexibleMeals, flexibleMarkerReason, flexiblePlanCopy } from "../lib/flexible-meals";
 import type { Night } from "../lib/sleep";
@@ -272,7 +272,7 @@ export function TrainingEstimateNotes({ day, isToday, expanded = false, embedded
   </details>;
 }
 
-function DailyBalanceAverage({ period, goal }: { period: ReturnType<typeof historicalEnergyStats>; goal: CalendarDayStats["deficitGoal"] }) {
+function DailyBalanceAverage({ period, goal }: { period: ReturnType<typeof historicalEnergyStats> & {checkedDays:number; autoChecked:number}; goal: CalendarDayStats["deficitGoal"] }) {
   const { language } = useLanguage();
   const en = language === "en";
   const { estimatedAverage: average, estimatedDays, window } = period;
@@ -293,8 +293,8 @@ function DailyBalanceAverage({ period, goal }: { period: ReturnType<typeof histo
   const goalText = goal.min === goal.max ? whole.format(goal.min) : [goal.min, goal.max].map((kcal) => whole.format(kcal)).join("–");
   const coverage = [estimatedDays, window].join("/");
   const explanation = en ? "Estimated coverage" : "估算覆盖";
-  const confirmation = en ? `Comparable: ${period.manualDays} manual, ${period.smartDays} smart` :
-    `可比较：人工确认 ${period.manualDays} 天，智能确认 ${period.smartDays} 天`;
+  const confirmation = en ? `${period.checkedDays-period.autoChecked} manually confirmed · ${period.autoChecked} auto-checked` :
+    `人工确认 ${period.checkedDays-period.autoChecked} 天 · 智能核对 ${period.autoChecked} 天`;
   return <p className="energy-average" data-window-days={window} title={explanation + " · " + period.start + " – " + period.end + " · " + confirmation}>
     <span className="energy-average-label">{label}</span><span className="energy-average-compact">{compactLabel}</span>
     {en ? ": " : "："}<strong data-goal={status}>
@@ -364,9 +364,9 @@ function NutritionMacros({ day, profile, foods }: {
   </>;
 }
 
-function Budget({ day, records, profile, today, onFoodComplete, steps, flexibleDay, foods }: {
+function Budget({ day, records, profile, today, steps, flexibleDay, foods }: {
   day: CalendarDayStats; records: Row[]; profile: Profile; steps: StepIndex; today: string; flexibleDay: boolean;
-  foods: LogRow<"food">[]; onFoodComplete: (complete: boolean) => void;
+  foods: LogRow<"food">[];
 }) {
   const { language, t } = useLanguage();
   const copy = nutritionCopy[language];
@@ -380,14 +380,11 @@ function Budget({ day, records, profile, today, onFoodComplete, steps, flexibleD
   const nutritionLabel = t(`${range}营养`);
   const balance = day.projectedBalance ?? day.estimatedBalance;
   const balanceState = balance === null ? null : balanceKind(balance);
-  const balanceGoal = dailyDeficitStatus(balance, day.shortfall !== null, day.day, today, day.deficitGoal);
+  const { dayReview, week: recentWeek, month: recentMonth } = useApp();
+  const balanceGoal = dailyDeficitStatus(balance, dayReview.comparable, day.day, today, day.deficitGoal);
   const balanceHint = balanceGoal === "in-progress" ? (language === "en" ? "In progress" : "进行中")
     : balanceGoal === "below" ? (language === "en" ? "Below goal range" : "低于目标区间")
     : balanceGoal === "above" ? (language === "en" ? "Above goal range" : "高于目标区间") : null;
-  // Match the calendar window and recompute when historical food, workouts or steps change.
-  const [recentWeek, recentMonth] = useMemo(() => [7, 30].map((window) =>
-    historicalEnergyStats(records, profile, day.day, today, window, steps)),
-    [records, profile, day.day, today, steps]);
   const balanceLabel = isToday ? (language === "en" ? "Est. full-day balance" : "全天预计热量差")
     : (language === "en" ? "Historical estimated balance" : "历史日估算热量差");
   const measures = [
@@ -418,7 +415,7 @@ function Budget({ day, records, profile, today, onFoodComplete, steps, flexibleD
     <NutritionMacros key={day.day} day={day} profile={profile} foods={foods}/>
     <details className="energy-breakdown nutrition-details">
       <summary>{language === "en" ? "Nutrition details" : "营养详情"}</summary>
-      <DailyBalanceStatus day={day} onFoodComplete={onFoodComplete} embedded/>
+      <p className="fine">{reviewLabel(dayReview, language === "en")}</p>
       {!isToday && target && <p className="fine">{day.targetSaved ? copy.savedTarget : copy.currentTarget}</p>}
       <BalanceAverages rows={records} profile={profile} day={day.day} today={today} steps={steps} recentWeek={recentWeek} recentMonth={recentMonth} embedded/>
       <TrainingEstimateNotes day={day} isToday={isToday} embedded/>
@@ -426,60 +423,12 @@ function Budget({ day, records, profile, today, onFoodComplete, steps, flexibleD
   </section>;
 }
 
-// Reuse the optional reminder slot. Dismissals are scoped to the account and the reviewed data.
-export function YesterdayFoodReminder({ records, profile, today, scope, complete, openDay, steps }: {
-  records: Row[]; profile: Profile; today: string; scope: string; steps: StepIndex;
-  complete: (day: string) => Promise<boolean>; openDay: (day: string) => void;
-}) {
-  const { language, t } = useLanguage();
-  const en = language === "en";
-  const key = `cut-log:food-reminder:v2:${scope}`;
-  const [handled, setHandled] = useState(() => readLocalDraft<FoodReviewSnapshot>(key));
-  const [legacyDay] = useState(() => {
-    try { return localStorage.getItem(`cut-log:food-reminder:v1:${scope}`); } catch { return null; }
-  });
-  const [busy, setBusy] = useState(false);
-  const review = useMemo(() => reviewYesterdayFood(records, profile, today, steps), [records, profile, today, steps]);
-  // Preserve the last dismissal across the upgrade, then use the new snapshot for meaningful edits.
-  const legacySnapshot = !handled && review?.snapshot.day === legacyDay ? review.snapshot : null;
-  useEffect(() => {
-    if (!legacySnapshot) return;
-    setHandled(legacySnapshot);
-    writeLocalDraft(key, legacySnapshot);
-  }, [key, legacySnapshot]);
-  if (!review || legacySnapshot || wasFoodReviewHandled(review.snapshot, handled)) return null;
-  const { reason, missedMeal, canConfirm, deficit, snapshot } = review;
-  const meal = missedMeal ? t(MEAL_LABELS[missedMeal]) : "";
-  const explanation = {
-    "missing-meal": en ? `Yesterday’s log may be missing ${meal.toLowerCase()}.` : `昨天可能漏记了${meal}。`,
-    "low-intake": en ? "Yesterday’s logged intake was well below your usual amount." : "昨天记录的摄入明显低于平时。",
-    "large-deficit": en ? `Yesterday’s estimated deficit was ${whole.format(deficit ?? 0)} kcal.` : `昨天估算缺口为 ${whole.format(deficit ?? 0)} kcal。`,
-    "missing-nutrition": en ? "Some entries from yesterday lack nutrition values." : "昨天有饮食条目缺少营养数据。",
-  }[reason];
-  function dismiss() {
-    setHandled(snapshot);
-    writeLocalDraft(key, snapshot);
-  }
-
-  return <aside className="notice food-confirm-reminder" aria-label={en ? "Optional food log check" : "可选饮食确认"}>
-    <p>{explanation}{" "}{canConfirm && (en ? "Is the log complete?" : "饮食记全了吗？")}</p>
-    <div className="inline-actions wrap">
-      {canConfirm ? <Button disabled={busy} onClick={async () => {
-        setBusy(true);
-        try { if (await complete(snapshot.day)) dismiss(); } finally { setBusy(false); }
-      }}>{en ? "Mark complete" : "确认记全"}</Button> :
-        <Button variant="quiet" onClick={() => openDay(snapshot.day)}>{en ? "View yesterday" : "查看昨天"}</Button>}
-      <button type="button" className="text-link" disabled={busy} onClick={dismiss}>{en ? "Skip" : "忽略"}</button>
-    </div>
-  </aside>;
-}
-
 export function Dashboard({ today, profile, dayStats, records, foods, workouts, onFood, stepHistory, correctSteps,
-  onWeight, onFoodComplete, onFoodEdit, onFoodDelete, onWorkoutEdit, onWorkoutDelete, overviewHealth, accountScope, nights, sleepCurrent }: {
+  onWeight, onFoodEdit, onFoodDelete, onWorkoutEdit, onWorkoutDelete, overviewHealth, accountScope, nights, sleepCurrent }: {
   today: string; profile: Profile; dayStats: CalendarDayStats; records: Row[]; nights: Night[]; sleepCurrent: boolean;
   stepHistory: StepHistoryView; correctSteps: (row: StepDay, value: number | null) => Promise<void>;
   foods: LogRow<"food">[]; workouts: LogRow<"workout">[];
-  onFood: () => void; onWeight: () => void; onFoodComplete: (complete: boolean) => void;
+  onFood: () => void; onWeight: () => void;
   overviewHealth: ReactNode; accountScope: string;
   onFoodEdit: (row: LogRow<"food">) => void; onFoodDelete: (row: LogRow<"food">) => void;
   onWorkoutEdit: (row: LogRow<"workout">) => void; onWorkoutDelete: (row: LogRow<"workout">) => void;
@@ -510,7 +459,7 @@ export function Dashboard({ today, profile, dayStats, records, foods, workouts, 
     en ? `${overview.daysSince} day${overview.daysSince === 1 ? "" : "s"} ago` : `${overview.daysSince} 天前`;
 
   return <div className="dashboard-overview">
-    <Budget flexibleDay={dailyTags.length > 0} day={dayStats} records={records} profile={profile} today={today} onFoodComplete={onFoodComplete} steps={stepHistory.byDay} foods={dailyFoods}/>
+    <Budget flexibleDay={dailyTags.length > 0} day={dayStats} records={records} profile={profile} today={today} steps={stepHistory.byDay} foods={dailyFoods}/>
     {overviewHealth}
     <div className="dashboard-grid">
     <div className="dashboard-column">

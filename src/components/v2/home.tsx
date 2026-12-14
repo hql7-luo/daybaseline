@@ -12,6 +12,10 @@ import {Plot,Stacks} from './charts'
 import {plans,forecast} from './plans'
 import {calorieBalance} from '../../lib/calendar'
 import {dailyDeficitStatus} from '../../lib/energy'
+import {basketballSummary} from '../../lib/basketball-summary'
+import {reviewBalance} from '../../lib/balance-review'
+import {reviewLabel} from './review-label'
+import {Posterior} from './posterior'
 
 const goalEnglish:Record<string,string>={met:'On target',above:'Above',below:'Below',provisional:'Estimate',insufficient:'Too little data'}
 export const goalText:Record<string,string>={met:'目标内',above:'高于目标',below:'低于目标',provisional:'暂估',insufficient:'数据不足'}
@@ -41,13 +45,13 @@ function durationLabel(m:number|null|undefined,en:boolean){
 
 function EnergySummary(){
   const {en,goals}=useLabels()
-  const {balance,stats,week,day,today,isToday,open}=useApp()
+  const {balance,stats,week,day,today,isToday,open,dayReview}=useApp()
   const daily=balance.plotted, mean=week.estimatedAverage==null?null:-week.estimatedAverage
   const target=stats.deficitGoal
-  const verdict=dailyDeficitStatus(daily==null?null:-daily,stats.shortfall!=null,day,today,target)
-  const dailyNote=daily==null?(en?'Log food to estimate':'记录后可估算'):
-    verdict==='in-progress'?(en?'Based on intake so far':'按已记录摄入估算，非最终值'):
-    verdict==='provisional'?(en?'Check this day’s log':'当日数据待核对'):goals[verdict]
+  const verdict=dailyDeficitStatus(daily==null?null:-daily,dayReview.comparable,day,today,target)
+  const dailyNote=isToday
+    ? daily==null?(en?'Log food to estimate':'记录后可估算'):(en?'Based on intake so far':'按已记录摄入估算，非最终值')
+    : reviewLabel(dayReview,en)+(dayReview.comparable?' · '+goals[verdict]:'')
   const label=en?(isToday?'Projected ':'Estimated '):(isToday?'全天预计':'当日估算')
   return <button className="energySummary" onClick={()=>open({type:'energy'})}>
     <span className="energyHeading">{label}{energyLabel(daily,en)}</span>
@@ -168,21 +172,19 @@ export function StepBars({height=83,goal}:{height?:number;goal?:number}){
 }
 
 // The silhouette shows all logged muscles. Mirrored paths are illustrations, never intensity estimates.
-export function MuscleMap({groups}:{groups:Muscle[]}){
-  const back=groups.includes('back'), active=(key:Muscle)=>groups.includes(key)?'var(--teal)':'var(--anatomy)'
+export function MuscleMap({groups,primary}:{groups:Muscle[];primary:ReadonlySet<Muscle>}){
+  if(groups.includes('back'))return <Posterior groups={groups} primary={primary}/>
+  const active=(key:Muscle)=>groups.includes(key)?'var(--teal)':'var(--anatomy)'
   return <svg aria-hidden className="bodyMap" viewBox="0 0 122 170" fill="var(--anatomy)" stroke="var(--card)" strokeWidth="1.3" strokeLinejoin="round">
     <path d="M61 2c-7 0-11 5-10 12 1 6 4 13 10 14 6-1 9-8 10-14 1-7-3-12-10-12Z"/>
     {[false,true].map(b=><g key={String(b)} transform={b?'translate(122 0) scale(-1 1)':''}>
-      <path fill={back?active('back'):undefined} d="M55 24q-2 9-18 12l14 6 10 11V28Z"/>
+      <path d="M55 24q-2 9-18 12l14 6 10 11V28Z"/>
       <path fill={active('shoulders')} d="M37 35Q23 35 21 55l11-4 10-13Z"/>
       <path fill={active('arms')} d="m21 56 11-5q-1 16-13 25l-6 1Z"/>
       <path d="m13 77 7-1q-1 9-12 24l-4-2Z M4 98l-3 8 2 7 6-8-1-5Z"/>
-      {back?<><path fill={active('back')} d="M42 38 32 51l9 13 19-10-9-11Z"/>
-        <path fill={active('back')} d="M32 54q2 16 13 26l8 9 7-33-18 10Z"/>
-        <path d="m60 60-7 30-10-11-2 11 19 9Z"/></>:<>
-        <path fill={active('chest')} d="M42 38l-9 14q6 12 26 7l1-9-9-8Z"/>
-        <path d="m35 58 7 29 8 5-2-29Z"/>
-        {[0,1,2,3].map(i=><rect key={i} x={49} y={61+i*8} width={11} height={8} rx={2.7} fill={active('core')}/>)}</>}
+      <path fill={active('chest')} d="M42 38l-9 14q6 12 26 7l1-9-9-8Z"/>
+      <path d="m35 58 7 29 8 5-2-29Z"/>
+      {[0,1,2,3].map(i=><rect key={i} x={49} y={61+i*8} width={11} height={8} rx={2.7} fill={active('core')}/>)}
       <path d="M42 88q-5 8-5 17 10 10 23 1v-9Z" fill={active('legs')}/>
       <path d="M37 105q-1 18 6 30l9 2q7-14 8-30-12 8-23-2Z" fill={active('legs')}/>
       <path d="M43 136q-6 7 2 23l-3 7h10l-1-9q4-12 1-19Z" fill={active('legs')}/>
@@ -195,16 +197,25 @@ export function SummaryTiles(){
   const step=steps.get(day)
   const groups=[...new Set(sessions.flatMap(c=>workoutMuscles(c.row.payload)))]
   const primary=new Set(sessions.flatMap(s=>s.mainMuscles??[]))
-  const activity=[...new Set(sessions.map(({row:{payload:w}})=>{
-    if(w.kind!=='strength')return t(WORKOUT_LABELS[w.kind])
+  const ball=basketballSummary(sessions,day)
+  const activity=new Set<string>()
+  const mixed=primary.size>0 && primary.size<groups.length
+  for(const {row:{payload:w}} of sessions){
+    if(w.kind!=='strength'){
+      const duration=w.kind==='basketball' && ball.minutes!==null
+        ? ' '+(ball.partial?'≥':'')+num(ball.minutes,1)+' '+(en?'min':'分钟') : ''
+      activity.add(t(WORKOUT_LABELS[w.kind])+duration)
+      continue
+    }
     const muscles=workoutMuscles(w)
-    const labels=(main:boolean)=>muscles.filter(m=>primary.has(m)===main).map(m=>t(MUSCLE_LABELS[m])).join(en?' + ':'＋')
-    const main=labels(true), other=labels(false)
-    if(main && other) return (en?'Main ':'主练')+main+' · '+(en?'Accessory ':'辅助')+other
-    if(other && primary.size) return (en?'Accessory ':'辅助')+other
-    return main || other || (en?'Muscles unspecified':'未注明部位')
-  }))].join(' · ')
+    if(!muscles.length)activity.add(en?'Muscles unspecified':'未注明部位')
+    for(const main of [true,false]){
+      const label=muscles.filter(m=>primary.has(m)===main).map(m=>t(MUSCLE_LABELS[m])).join(en?' + ':'＋')
+      if(label)activity.add(!mixed?label:(main?(en?'Main ':'主练'):(en?'Accessory ':'辅助'))+label)
+    }
+  }
   const strength=training.extraCompleted?(en?'Extra':'加练'):training.lightPractice?(en?'Light':'轻练'):(en?'Strength':'力量')
+  const summary=groups.length&&!mixed?[strength,...activity]:[...activity]
   const next=r.cycle.next==='extra'?(en?'Extra':'加练'):t(MUSCLE_LABELS[r.cycle.next])
   const dailySteps=daysTo(day,7).map(d=>{const e=steps.get(d);return e?effectiveSteps(e):null})
   return <div className="grid three">
@@ -219,9 +230,11 @@ export function SummaryTiles(){
       <Head title={r.isToday?(en?'Today’s workout':'今日训练'):(en?'Training':'训练')} color="teal" icon="training" more={()=>go('training')}/>
       <div className="trainingSummary">
         <div><strong className="measure">{minutes||'—'}<small> {en?'min':'分钟'}</small></strong>
-        <div className="trainName">{activity?(groups.length && (primary.size===0 || primary.size===groups.length)?strength+' · ':'')+activity:(en?'No workout logged':'暂无记录')}</div>
+        <div className="trainName">{summary.length?summary.map((label,i)=>
+          <span className="activityLabel" key={i}>{i>0&&<span className="activityDivider"> · </span>}{label}</span>
+        ):(en?'No workout logged':'暂无记录')}</div>
         <small>{sessions.length?num(r.stats.energy?.training)+(en?' kcal · net burn':' kcal · 额外消耗'):(en?'Rest days appear in your week':'休息日也计入周历')}</small></div>
-        {groups.length?<figure className="trainingFigure"><MuscleMap groups={groups}/><figcaption>{groups.includes('back')?(en?'Back':'背面'):(en?'Front':'正面')}</figcaption></figure>:<span className="place"><I name={training.completed.basketball?'ball':'training'} size={62}/></span>}
+        {groups.length?<figure className="trainingFigure"><MuscleMap groups={groups} primary={primary}/><figcaption>{groups.includes('back')?(en?'Back':'背面'):(en?'Front':'正面')}</figcaption></figure>:<span className="place"><I name={training.completed.basketball?'ball':'training'} size={62}/></span>}
       </div>
       <button className="nextLift" onClick={()=>go('training')}>{en?'Next strength session':'下一次力量训练'}<b>{next}</b><I name="next" size={15}/></button>
     </section>
@@ -293,7 +306,7 @@ export function Advice({onlyFood=false}:{onlyFood?:boolean}){
 export function Balances(){
   const r=useApp(),{en,goals}=useLabels()
   return <section className="card balances"><Head title={en?'Calorie balance':'热量平衡'} icon="balance" color="teal" more={()=>r.go('progress')}/>
-    <RowBalance title={r.isToday?(en?'Projected':'全天预计'):(en?'Estimated':'当日估算')} value={r.balance.plotted} note={r.isToday?(en?'Ongoing':'进行中'):r.stats.foodComplete?(en?'Complete':'已记全'):(en?'To review':'待核对')}/>
+    <RowBalance title={r.isToday?(en?'Projected':'全天预计'):(en?'Estimated':'当日估算')} value={r.balance.plotted} note={reviewLabel(r.dayReview,en)}/>
     {[r.week,r.month].map(h=><RowBalance key={h.window} title={en?h.window+'-day avg.':'近 '+h.window+' 日日均'} value={h.estimatedAverage==null?null:-h.estimatedAverage} note={goals[h.goalStatus]+' · '+h.estimatedDays+'/'+h.window+(en?' days':' 天')}/>)}
     <button className="link" onClick={()=>r.open({type:'energy'})}>{en?'Burn and coverage':'查看消耗与覆盖率'}<I name="next" size={15}/></button>
   </section>
@@ -303,16 +316,18 @@ function RowBalance({title,value,note}:{title:string;value:number|null;note:stri
   return <div className="balance"><span>{title}</span><b>{balanceText(value,en)}</b><small>{note}</small></div>
 }
 function EnergyTrend(){
-  const {stats,week,month,calendar,go,open,today}=useApp()
+  const {stats,week,month,calendar,reviews,go,open,today}=useApp()
   const {en,goals}=useLabels()
   const target=stats.deficitGoal
   const mean=month.estimatedAverage==null?null:-month.estimatedAverage
   const data=daysTo(week.end,7).map(day=>{
     const record=calendar.get(day)
     const value=record?calorieBalance(record).historical:null
-    const partial=record?.shortfall==null
-    const verdict=dailyDeficitStatus(value==null?null:-value,!partial,day,today,target)
-    const info=value==null?(en?'No records':'没有可用记录'):balanceText(value,en)+(partial?(en?' · To review':' · 待核对'):verdict==='above'?(en?' · Above target':' · 高于目标'):'')
+    const review=reviews.get(day)??reviewBalance(record,today)
+    const partial=!review.comparable
+    const verdict=dailyDeficitStatus(value==null?null:-value,review.comparable,day,today,target)
+    const info=(value==null?'':balanceText(value,en)+(partial?'\n':' · '))+reviewLabel(review,en)+
+      (verdict==='above'?(en?' · Above target':' · 高于目标'):'')
     return {day,value,partial,info}
   })
   return <section className="card energyTrend">
@@ -323,7 +338,7 @@ function EnergyTrend(){
       <div><small>{en?'30-day avg. ':'近 30 日日均'}{energyLabel(mean,en)}</small>
         <strong>{num(mean==null?null:Math.abs(mean))} <small>kcal</small></strong></div>
       <button onClick={()=>open({type:'energy'})}>
-        <b>{en?'Estimated':'估算覆盖'} {month.estimatedDays}/30 {en?'days':'天'}</b><small>{en?month.confirmedDays+' comparable days':'可比 '+month.confirmedDays+' 天'} · {goals[month.goalStatus]}</small>
+        <b>{en?'Estimated':'估算覆盖'} {month.estimatedDays}/30 {en?'days':'天'}</b><small>{en?month.checkedDays+' comparable days':'可比 '+month.checkedDays+' 天'} · {goals[month.goalStatus]}</small>
       </button>
     </div>
     <div className="trendWindow"><span>{en?'7-day balance':'近 7 天热量差'}</span><small>{md(week.start)} – {md(week.end)} · kcal</small></div>
@@ -331,7 +346,7 @@ function EnergyTrend(){
     <div className="trendKey"><Legend items={[[ 'blue',en?'Deficit':'缺口'],['orange',en?'Surplus':'盈余']]}/>
       <span>{en?'Target deficit':'缺口目标'} {num(target.min)}–{num(target.max)} kcal</span>
     </div>
-    {data.some(d=>d.partial)&&<small className="hint">{en?'Pale bars indicate logs to review. Gaps indicate missing data.':'浅色柱表示待核对，空白表示没有可用记录。'}</small>}
+    {data.some(d=>d.partial)&&<small className="hint">{en?'Pale bars are provisional. Gaps mean insufficient data.':'浅色柱为暂估，空白表示数据不足。'}</small>}
   </section>
 }
 export function Home(){

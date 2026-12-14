@@ -21,8 +21,8 @@ type Actions = {
   weight: () => void
   go: (p:Page, d?:string) => void
 }
-export function Overview({ snapshot, actions, reminder, children }: {
-  snapshot: Snapshot, actions: Actions, reminder?:ReactNode, children: ReactNode
+export function Overview({ snapshot, actions, children }: {
+  snapshot: Snapshot, actions: Actions, children: ReactNode
 }) {
   const {language} = useLanguage()
   const en = language === "en"
@@ -39,7 +39,6 @@ export function Overview({ snapshot, actions, reminder, children }: {
   }
   return <Context.Provider value={{...model,go:actions.go,open,hunger,setHunger}}>
     <div className="db2"><div className="page"><Home/></div></div>
-    {reminder}
     <details className="journal-review" open={expanded} onToggle={e=>expand(e.currentTarget.open)}>
       <summary>{en ? "Daily log & detailed analysis" : "当日记录与详细分析"}</summary>
       {expanded && children}
@@ -84,7 +83,7 @@ function OverviewDetail({selection,snapshot,actions}:{selection:Popup,snapshot:S
     {r.advice.priorities.map((item,i)=><section key={i}>
       <strong>{en?item.finding_en:item.finding_zh}</strong><p>{en?item.action_en:item.action_zh}</p>
     </section>)}
-    <p>{title("近 7 天可比记录","Comparable days in the last week")} · {r.week.confirmedDays}/7</p>
+    <p>{title("近 7 天可比记录","Comparable days in the last week")} · {r.week.checkedDays}/7</p>
     <SleepScoreBasis en={en} score={r.score}/>
   </>)
   if (selection.type === "plan") return sheet(title("下一餐试算","Preview your next meal"),<>

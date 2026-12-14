@@ -1,4 +1,6 @@
 import { calendarStats, calorieBalance, historicalEnergyStats, type CalendarDayStats } from '../../lib/calendar'
+import { reviewBalance, reviewPeriod, BALANCE_LOOKBACK_DAYS } from '../../lib/balance-review'
+import { reviewLabel } from './review-label'
 import { shiftDay } from '../../lib/dates'
 import { dailyHealthAdvice, type Hunger } from '../../lib/daily-advice'
 import { flexibleMeals } from '../../lib/flexible-meals'
@@ -20,10 +22,12 @@ export type Snapshot = {
 export function analyze({ rows, profile, stats, today, now, view, history }: Snapshot, hunger?: Hunger) {
   const day = stats.day, steps = history.byDay
   const prior = analyticsRows(rows)
-  const dates = calendarStats(prior, profile, shiftDay(day, -7), day, today, now, steps).days
+  const dates = calendarStats(prior, profile, shiftDay(day, -30 - BALANCE_LOOKBACK_DAYS), day, today, now, steps).days
   const calendar = new Map(dates.map(e => [e.day, e]))
+  const reviews = new Map(dates.slice(BALANCE_LOOKBACK_DAYS).map(d => [d.day, reviewBalance(d, today, dates)]))
+  const dayReview = reviewBalance(stats, today, dates)
   // A public profile has one default target. Dated food snapshots override it.
-  const period = historicalEnergyStats(prior, profile, day, today, 7, steps)
+  const period = reviewPeriod(historicalEnergyStats(prior, profile, day, today, 7, steps), reviews)
   const complete = dates.filter(d => d.day >= period.start && d.day <= period.end && d.foodComplete && d.nutritionIntake)
   const covered = complete.length
   const grams = covered ? complete.reduce((n,d) => n + d.nutritionIntake!.protein, 0)/covered : null
@@ -31,7 +35,7 @@ export function analyze({ rows, profile, stats, today, now, view, history }: Sna
   const status = covered < 4 || grams === null ? null : grams >= target ? 'met' as const : 'below' as const
   const week = {...period, protein:{covered, grams, target, status}}
 
-  const month = historicalEnergyStats(prior, profile, day, today, 30, steps)
+  const month = reviewPeriod(historicalEnergyStats(prior, profile, day, today, 30, steps), reviews)
   const weights = datedWeighIns(prior).filter(w => w.day <= day)
   const values = new Map(weights.map(w => [w.day, w.kg]))
   const example = view.status === 'demo'
@@ -43,9 +47,14 @@ export function analyze({ rows, profile, stats, today, now, view, history }: Sna
   const sessions = classifiedWorkouts(rows, day, settings).filter(c => c.row.payload.day === day)
   const cycle = trainingCycle(rows, day, settings)
   const training = recommendTraining({ rows, profile, nights, day, today, demoSleep:example, sleepCurrent, steps })
-  const advice = dailyHealthAdvice({ rows, profile, day, today, steps, now, hunger,
+  const sourceAdvice = dailyHealthAdvice({ rows, profile, day, today, steps, now, hunger,
     nights: sleepCurrent ? nights : null, quality: sleepCurrent ? quality : null })
-  return { rows, profile, day, today, now, isToday:day === today, steps, stats, calendar, week, month,
+  // Keep the historical explanation consistent with the chart without changing the advice API.
+  const advice = day < today && (!stats.foodComplete || !dayReview.comparable) ? { ...sourceAdvice,
+    priorities: sourceAdvice.priorities.map(line => line.code !== 'nutrition-history' ? line :
+      { ...line, finding_zh:reviewLabel(dayReview,false), finding_en:reviewLabel(dayReview,true) })
+  } : sourceAdvice
+  return { rows, profile, day, today, now, isToday:day === today, steps, stats, calendar, reviews, dayReview, week, month,
     balance:calorieBalance(stats), tags:flexibleMeals(prior, day), values, weight:weights.at(-1),
     trend:currentWeightTrend(weights,day), quality, sleep, score:quality.score, schedule:sleepSchedule(quality,now),
     sessions, minutes:sessions.reduce((n,s) => n+(s.row.payload.minutes ?? 0),0), cycle, training, advice,

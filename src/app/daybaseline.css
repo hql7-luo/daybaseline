@@ -224,6 +224,10 @@
 .db2 .trainingTile .trainingSummary:has(figure)>div{width:58%}
 .db2 .trainingFigure{margin:0;position:absolute;top:-10px;right:0;width:41%;display:grid;justify-items:center;gap:2px}
 .db2 .trainingFigure .bodyMap{position:static;width:100%;height:auto;max-height:168px}
+.db2 .energyTrend .tooltip{white-space:pre-line;word-break:keep-all;text-wrap:balance}
+.db2 .trainName{display:flex;flex-wrap:wrap;column-gap:.94em;overflow:hidden}
+.db2 .trainName .activityLabel{position:relative;max-width:100%;text-wrap:balance}
+.db2 .trainName .activityDivider{position:absolute;right:100%;width:.94em;text-align:center}
 .db2 .trainingFigure figcaption{font-size:12px;color:var(--sub);line-height:17px;font-weight:500}
 .db2 .overviewAdvice>.insight{background:var(--panel);border-radius:15px;padding:14px 16px}
 .db2 .overviewAdvice>.insight+.insight{border:0;margin-top:12px}

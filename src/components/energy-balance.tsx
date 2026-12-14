@@ -104,10 +104,14 @@ export function BalanceAverages({ rows, profile, day, today, steps, recentWeek, 
   const periods = useMemo(() => [recentWeek ?? historicalEnergyStats(rows, profile, day, today, 7, steps),
     recentMonth ?? historicalEnergyStats(rows, profile, day, today, 30, steps)], [rows, profile, day, today, steps, recentWeek, recentMonth]);
   const content = <>
-    <dl>{periods.map(({ window, estimatedDays, estimatedAverage, manualDays, smartDays, goalStatus }) => <div key={window}>
+    <dl>{periods.map(({ window, estimatedDays, estimatedAverage, manualDays, smartDays, goalStatus, checkedDays, autoChecked }:
+      ReturnType<typeof historicalEnergyStats> & { checkedDays?: number; autoChecked?: number }) => <div key={window}>
       <dt>{language === "en" ? `${window} days` : `近 ${window} 天`}</dt>
       <dd>{balanceAmount(estimatedAverage, t)}
-        <small>{language === "en" ? `${estimatedDays}/${window} estimated · ${manualDays} manually complete · ${smartDays} smart complete` :
+        <small>{checkedDays !== undefined && autoChecked !== undefined ? (language === "en"
+          ? `${estimatedDays}/${window} estimated · ${autoChecked} auto-checked · ${checkedDays-autoChecked} manually confirmed`
+          : `估算 ${estimatedDays}/${window} 天 · 智能核对 ${autoChecked} 天 · 人工确认 ${checkedDays-autoChecked} 天`)
+          : language === "en" ? `${estimatedDays}/${window} estimated · ${manualDays} manually complete · ${smartDays} smart complete` :
           `估算 ${estimatedDays}/${window} 天 · 人工确认 ${manualDays} 天 · 智能确认 ${smartDays} 天`}</small>
         {goalStatus === "provisional" && <small>{language === "en" ? "Provisional estimate" : "暂估"}</small>}
       </dd>

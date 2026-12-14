@@ -22,7 +22,7 @@ import { validStepCount, type StepDay } from "../lib/steps";
 import { pullSleepExport, pullSteps, updateStepOverride } from "../lib/supabase";
 import { useCloudAuth, useTracker, useTrackerClock } from "../lib/use-tracker";
 import { intakeStatus } from "./energy-balance";
-import { Dashboard, YesterdayFoodReminder, FoodList, FoodMacros } from "./dashboard";
+import { Dashboard, FoodList, FoodMacros } from "./dashboard";
 import { CalendarPage, MonthDatePicker } from "./calendar";
 import { StepsPanel } from "./steps";
 import { analyticsRows } from "../lib/analytics";
@@ -494,8 +494,6 @@ function Tracker() {
         {page === "sleep" && <SleepPage saveSegments={(payload) => saveRecords([{ kind: "sleep_segments", id: payload.day, payload }])} windowDays={sleepRange} setWindowDays={setSleepRange} steps={steps} view={sleep} rows={store.rows} profile={profile} day={viewedDay} today={today} select={selectDay}/>}
         {page === "today" && <Overview key={(session?.user.id ?? "guest")+viewedDay}
           snapshot={{rows:store.rows,profile,stats:dayStats,today,now,view:sleep,history:stepHistory}}
-          reminder={viewedDay===today && <YesterdayFoodReminder records={store.rows} today={today} profile={profile}
-            scope={session?.user.id ?? "guest"} steps={steps} complete={(day)=>markFoodComplete(day,true)} openDay={selectDay}/>}
           actions={{correct:correctSteps,weight:addWeight,food:(meal,items)=>openFood(viewedDay,{meal,items,keepDay:true}),
             go:(destination,day=viewedDay)=>{
               const id=destination==="home"?"today":destination;
@@ -507,7 +505,6 @@ function Tracker() {
           accountScope={session?.user.id ?? "guest"}
           overviewHealth={<SleepOverview now={now} steps={steps} view={sleep} rows={store.rows} profile={profile} day={viewedDay} today={today}
             saveTrainingCycle={saveTrainingCycle}/>}
-          onFoodComplete={(complete) => markFoodComplete(viewedDay, complete)}
           onFood={() => openFood(viewedDay, { keepDay: Boolean(recordDay) })} onWeight={addWeight}
           onFoodEdit={editFood} onFoodDelete={remove} onWorkoutEdit={editWorkout} onWorkoutDelete={remove}/></Overview>}
         {page === "food" && <div className="dashboard-column">
