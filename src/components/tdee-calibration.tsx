@@ -4,7 +4,7 @@ import type { StepIndex } from "../lib/steps";
 import { useMemo, useState } from "react";
 import { reviewTdeeCalibrations, type CalibrationResult } from "../lib/calibration";
 import { calendarStats } from "../lib/calendar";
-import { compactDay } from "../lib/dates";
+import { compactDay, dateRangeLabel } from "../lib/dates";
 import { activeCalibration, suggestedIntake } from "../lib/energy";
 import type { CalibrationWindow, Profile, Row } from "../lib/model";
 import { DEMO_EDITION } from "../lib/public-config";
@@ -151,7 +151,7 @@ export function TdeeCalibration({ records, profile, today, confirm, restore, con
           onClick={() => setDays(window)}>{window} {t("天")}</button>)}
       </div>
     </CardHead>
-    <p className="fine">{example && (en ? "Fictional calibration example · " : "模拟校准示例 · ")}{result.start} – {result.end}</p>
+    <p className="fine">{example && (en ? "Fictional calibration example · " : "模拟校准示例 · ")}{dateRangeLabel(result.start, result.end, language)}</p>
     <dl className="calibration-evidence">
       {evidence.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
     </dl>
@@ -175,7 +175,7 @@ export function TdeeCalibration({ records, profile, today, confirm, restore, con
             : `基础消耗扣除可单独估算的日均步行消耗 ${kcal(result.walkingAdjustment)}。`)}</p>
     </details>
     {result.reason && <p className="fine">{reasons[result.reason]}
-      {(result.reason === "food-coverage" || result.reason === "weight-coverage") && ` ${minimum}`}</p>}
+      {(result.reason === "food-coverage" || result.reason === "weight-coverage") && (en ? ` ${minimum}` : minimum)}</p>}
     {!example && confirmSmart && result.smartFoodDays > 0 && <div><Button onClick={() => { setError(""); setSmartReview(result.smartDays); }}>
       {en ? `Review ${result.smartFoodDays} smart-confirmed days` : `核对 ${result.smartFoodDays} 天智能确认`}</Button></div>}
     {active && <p className="fine">{en ? `Active since ${active.fromDay}` : `${active.fromDay} 起使用`}
@@ -212,7 +212,7 @@ export function TdeeCalibration({ records, profile, today, confirm, restore, con
       <><Button disabled={busy} onClick={() => setPending(null)}>{t(example ? "关闭" : "取消")}</Button>
         {!example && <Button variant="primary" disabled={busy} onClick={apply}>{busy ? t("正在保存…") : copy.confirm}</Button>}</>
     }>
-      <p className="fine">{pending.start} – {pending.end} · {copy.tdee} {kcal(candidate.tdee)}</p>
+      <p className="fine">{dateRangeLabel(pending.start, pending.end, language)} · {copy.tdee} {kcal(candidate.tdee)}</p>
       <dl className="calibration-evidence">
         <div><dt>{copy.baseline}</dt><dd>{kcal(current?.energy?.baseline ?? null)} → {kcal(candidate.baseline)}</dd></div>
         <div><dt>{copy.todayIntake}</dt><dd>{range(current?.intakeRange ?? null)} → {range(newIntake)}</dd></div>

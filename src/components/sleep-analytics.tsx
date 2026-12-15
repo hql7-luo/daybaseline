@@ -97,7 +97,7 @@ export function SleepAnalytics({ nights, day }: { nights: Night[]; day: string }
         points={trend.slots.map(({ day, value }) => ({ day, values: [value] }))}/> :
         <p className="analytics-empty">{en ? "No recorded values for this measure in the selected range." : "所选范围没有此指标的记录。"}</p>}
       <p className="fine">{en ? "The dashed line is the mean of recorded values in the 23 days before the recent week and appears with at least 3 readings."
-        : "虚线为近一周之前 23 天的已记录均值，至少有 3 次记录才显示。"} {en ? "Stage totals are wearable estimates. This view describes trends." : "阶段时长为穿戴设备估算，仅用于观察趋势。"}</p>
+        : "虚线为近一周之前 23 天的已记录均值，至少有 3 次记录才显示。"}{en ? " Stage totals are wearable estimates. This view describes trends." : "阶段时长为穿戴设备估算，仅用于观察趋势。"}</p>
     </div>
   </section>;
 }

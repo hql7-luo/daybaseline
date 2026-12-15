@@ -314,3 +314,12 @@ html[data-theme="dark"] .calendar-page {
 :root[data-theme="dark"] .analytics-segment-label { color: #102646; }
 .nutrition-chart .analytics-live-line { stroke-dasharray: 3 5; opacity: .65; }
 .nutrition-chart .analytics-mark-point[data-point-status="live"] { fill: var(--panel); stroke-dasharray: 2 1; stroke-width: 1.65px; }
+
+/* Card-level and flexible-meal disclosures use the same chevron as the other expandable sections. */
+:is(.feature-disclosure, .flexible-section) > summary { display: flex; align-items: center; gap: 8px; list-style: none; }
+:is(.feature-disclosure, .flexible-section) > summary::-webkit-details-marker { display: none; }
+:is(.feature-disclosure, .flexible-section) > summary::before {
+  content: ""; width: 7px; height: 7px; flex: none; border-right: 1.5px solid var(--accent-text);
+  border-bottom: 1.5px solid var(--accent-text); transform: translateY(-2px) rotate(45deg); margin-inline: 2px 4px;
+}
+:is(.feature-disclosure, .flexible-section)[open] > summary::before { transform: translateY(2px) rotate(225deg); }

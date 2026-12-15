@@ -101,7 +101,7 @@ test("Daily activity spans Monday through Sunday and keeps weekly counts indepen
 
 test("Workout duration labels and chart ticks use readable hours and minutes", async () => {
   const { formatWorkoutDuration, workoutDurationTicks } = await import("../src/lib/workout-analytics.ts");
-  assert.deepEqual([50, 150, 680].map((value) => formatWorkoutDuration(value, "zh")), ["50分钟", "2小时30分", "11小时20分"]);
+  assert.deepEqual([50, 150, 680].map((value) => formatWorkoutDuration(value, "zh")), ["50 分", "2 小时 30 分", "11 小时 20 分"]);
   assert.equal(formatWorkoutDuration(150, "en"), "2h 30m");
   assert.deepEqual(workoutDurationTicks(50), [0, 30, 60]);
   assert.deepEqual(workoutDurationTicks(150), [0, 60, 120, 180]);

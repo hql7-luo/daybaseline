@@ -5,7 +5,7 @@ import { EventContext } from "./health-events";
 import type { StepIndex } from "../lib/steps";
 import { useState } from "react";
 import { compactDay, dateTitle, isDay, shiftDay } from "../lib/dates";
-import { sleepDay, sleepClock, sleepDuration, sleepStamp, sleepSyncFreshness, sleepTrend, type Night } from "../lib/sleep";
+import { sleepDay, sleepClock, sleepDuration, sleepShortStamp, sleepSyncFreshness, sleepTrend, type Night } from "../lib/sleep";
 import { recordsOf, type Profile, type Row, type SleepSegments } from "../lib/model";
 import type { SleepView } from "../lib/use-sleep";
 import { HealthAdvice } from "./health-advice";
@@ -36,7 +36,7 @@ function SleepDetails({ night, stages }: { night: Night; stages: boolean }) {
         <div><dt>{en ? "Wake" : "起床"}</dt><dd>{sleepClock(night.end_at)}</dd></div>
       </dl>
     </div>
-    {combined && <p className="sleep-caption">{en ? "Total includes sleep outside the recorded overnight interval." : "合计时长包含夜间起止区间以外的睡眠。 "}</p>}
+    {combined && <p className="sleep-caption">{en ? "Total includes sleep outside the recorded overnight interval." : "合计时长包含夜间起止区间以外的睡眠。"}</p>}
     {stages && <>
       <p className="sleep-caption">{en ? "Apple Watch estimates" : "Apple Watch 阶段估算"}</p>
       <div className="sleep-stages">
@@ -194,11 +194,11 @@ function SleepSyncStatus({ sync, today }: { sync: NonNullable<SleepView["sync"]>
     <p className="sleep-caption" role="status">{message}</p>
     {summary && <dl className="sleep-metrics">
       <div><dt>{en ? "Last site receipt" : "网站接收时间"}</dt><dd>
-        {summary.latest_received_at ? <time dateTime={summary.latest_received_at}>{sleepStamp(summary.latest_received_at)} PT</time> :
+        {summary.latest_received_at ? <time dateTime={summary.latest_received_at}>{sleepShortStamp(summary.latest_received_at, en)}</time> :
           summary.latest_observed_at ? (en ? "Unrecorded for older imports" : "历史导入未记录") : "—"}
       </dd></div>
       <div><dt>{en ? "Last source read" : "来源读取时间"}</dt><dd>
-        {summary.latest_observed_at ? <time dateTime={summary.latest_observed_at}>{sleepStamp(summary.latest_observed_at)} PT</time> : "—"}
+        {summary.latest_observed_at ? <time dateTime={summary.latest_observed_at}>{sleepShortStamp(summary.latest_observed_at, en)}</time> : "—"}
       </dd></div>
       <div><dt>{en ? "Latest wake date" : "最近醒来日期"}</dt><dd>
         {summary.latest_wake_day ? <time dateTime={summary.latest_wake_day}>{compactDay(summary.latest_wake_day, language, true)}</time> : "—"}
@@ -231,10 +231,6 @@ export function SleepPage({ view, day, today, select, rows, profile, steps, wind
     gap = en ? "Reading…" : "正在读取…";
     chartNote = en ? "Reading the selected date range…" : "正在读取这段日期的睡眠…";
   }
-  if (view.status === "signed-out") {
-    gap = en ? "Sign in to view" : "登录后查看";
-    chartNote = en ? "Sign in to see sleep trends." : "登录后查看睡眠趋势。";
-  }
   if (readFailed) {
     gap = en ? "Data unavailable" : "暂时无法读取";
     chartNote = showMetrics ? (en ? "Could not refresh this range. Showing the previous result." : "暂时无法更新这段日期，当前显示上次读取结果。") :
@@ -250,9 +246,9 @@ export function SleepPage({ view, day, today, select, rows, profile, steps, wind
           }}/>
       </CardHead>
       {night ? <SleepDetails night={night} stages/> : <SleepEmpty status={view.status}/>}
+      {(night || segments.length > 0 || view.nights.length > 0) && <SleepFindings quality={sleepQuality(view.nights, profile, rows, day)} trainingToday={recordsOf(rows, "workout").some(({ payload }) => payload.day === day)}/>}
       <AdditionalSleep data={sleepDay(night, segments)} details/>
       {(view.status === "ready" || view.status === "demo") && <SleepSegmentEditor key={day} day={day} current={segments} save={saveSegments}/>}
-      {(night || segments.length > 0 || view.nights.length > 0) && <SleepFindings quality={sleepQuality(view.nights, profile, rows, day)} trainingToday={recordsOf(rows, "workout").some(({ payload }) => payload.day === day)}/>}
       {view.status === "demo" && <p className="sleep-caption">{en ? "Sample data" : "模拟数据"}</p>}
     </section>
     <section className="card padded sleep-trend">
@@ -268,9 +264,11 @@ export function SleepPage({ view, day, today, select, rows, profile, steps, wind
         <div><dt>{en ? "Typical sleep / wake" : "常见入睡 / 起床"}</dt><dd>{trend.bedtime && trend.wake ? `${trend.bedtime.median} / ${trend.wake.median}` : "—"}</dd></div>
         <div><dt>{en ? "Wake-time range" : "起床时间波动"}</dt><dd>{trend.wake && trend.count > 1 ? sleepDuration(trend.wake.spread, en) : "—"}</dd></div>
       </dl>
-      <SleepTrendPlot slots={trend.slots} day={day} today={today} goal={profile.sleepGoalMinutes} gap={gap} select={select}/>
-      <EventContext rows={rows} from={shiftDay(day, 1 - windowDays)} through={day}/>
-      <p className="sleep-caption" role={readFailed ? "status" : undefined}>{chartNote}</p>
+      {view.status !== "signed-out" && <>
+        <SleepTrendPlot slots={trend.slots} day={day} today={today} goal={profile.sleepGoalMinutes} gap={gap} select={select}/>
+        <EventContext rows={rows} from={shiftDay(day, 1 - windowDays)} through={day}/>
+        <p className="sleep-caption" role={readFailed ? "status" : undefined}>{chartNote}</p>
+      </>}
     </section>
     <SleepAnalytics nights={view.nights} day={day}/>
     {view.sync && <SleepSyncStatus sync={view.sync} today={today}/>}

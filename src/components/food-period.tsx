@@ -37,7 +37,7 @@ export function FoodPeriod({ rows, profile, steps, day, today, view, select, bro
     return { day: stats.day, value, meals, status, flexible: flexibleMarker(dayTags), flexibleTitle,
       foodSummary: primary[0] ? t(primary[0].name) : undefined,
       caption: stats.day <= today ? abbreviated : undefined,
-      label: [value, primary[0] && t(primary[0].name), status, dayTags.length ? (en ? "Flexible Day" : "放纵日") + " · " + flexibleTitle : ""].filter(Boolean).join(" · "),
+      label: [value, primary[0] && t(primary[0].name), status, dayTags.length ? (en ? "Flexible Day" : "放纵餐") + " · " + flexibleTitle : ""].filter(Boolean).join(" · "),
     };
   });
   function move(offset: number) {
@@ -51,7 +51,7 @@ export function FoodPeriod({ rows, profile, steps, day, today, view, select, bro
     {view === "month" ? <CalendarGrid days={summaries} selected={day} today={today} select={select} food/> :
       <ul className="food-week">{summaries.map(({ day: date, meals, value, status, flexible, flexibleTitle }) =>
         <li key={date}><button type="button" className="food-week-day" onClick={() => select(date)} disabled={date > today}>
-          <strong>{dateTitle(date, language)}{flexible && <i className="flexible-dot" data-source={flexible} title={flexibleTitle} aria-label={en ? "Flexible Day" : "放纵日"}/>}</strong>
+          <strong>{dateTitle(date, language)}{flexible && <i className="flexible-dot" data-source={flexible} title={flexibleTitle} aria-label={en ? "Flexible Day" : "放纵餐"}/>}</strong>
           <span>{date > today ? (en ? "Future date" : "未来日期") : meals.join(" · ") || "—"}</span>
           <strong>{value ?? "—"}</strong><small>{status}</small>
         </button></li>)}</ul>}

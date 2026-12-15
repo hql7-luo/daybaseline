@@ -251,7 +251,7 @@ export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, training
       }
       useSchedule();
       if (nap && !quality.daily_sleep?.extraMinutes) {
-        actionZh += " 白天困的话，可以在下午 3 点前小睡约 20 分钟。";
+        actionZh += "白天困的话，可以在下午 3 点前小睡约 20 分钟。";
         actionEn += " If you feel sleepy, take a short nap of about 20 minutes before 3 p.m.";
       }
     } else if (code === "continuity" || code === "night-continuity") {
@@ -259,7 +259,7 @@ export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, training
         const awake = quality.phases?.awake;
         const efficiency = quality.phases?.sleep_efficiency;
         if (awake != null && awake >= 35 && quality.score.continuity_source !== "efficiency") {
-          zh = `这晚记录到约 ${minutes(awake, false)} 清醒时间。`;
+          zh = `这晚记录到约 ${minutes(awake, false)}的清醒时间。`;
           en = `About ${minutes(awake, true)} of awake time was recorded that night.`;
         } else if (efficiency != null) {
           zh = `这晚按实际卧床时间计算的睡眠效率约 ${Math.round(efficiency)}%。`;
@@ -314,6 +314,6 @@ export function sleepGuidance(quality: ReturnType<typeof sleepQuality>, training
     }
     return { code, finding_zh: zh, finding_en: en, action_zh: actionZh, action_en: actionEn,
       emphasis_zh: emphasisZh, emphasis_en: emphasisEn, actionable: Boolean(actionZh),
-      zh: [zh, actionZh].filter(Boolean).join(" "), en: [en, actionEn].filter(Boolean).join(" ") };
+      zh: [zh, actionZh].filter(Boolean).join(""), en: [en, actionEn].filter(Boolean).join(" ") };
   });
 }

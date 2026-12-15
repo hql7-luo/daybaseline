@@ -68,7 +68,7 @@ export function WalkingEnergy({ row, day, today, status, onCorrect }: {
     <div className="walking-energy-foot">
       <p className="fine">{row ? `${DEMO_EDITION ? (en ? "Sample data · " : "模拟数据 · ") : ""}${stepOrigin(row, language, today)}` :
         unavailable || explanation.missing}
-        {row && stamp && <>{en ? ` · Last sync ${stamp} PT` : ` · 最近同步 ${stamp}（太平洋时间）`}</>}</p>
+        {row && stamp && <>{en ? ` · Last sync ${stamp} PT` : ` · 最近同步 ${stamp}`}</>}</p>
       {row && draft === null && <button type="button" className="text-link" onClick={() => { setDraft(String(effectiveSteps(row))); setError(""); }}>
         {en ? "Correct steps" : "修正步数"}</button>}
     </div>

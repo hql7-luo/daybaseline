@@ -48,7 +48,7 @@ export function StepsPanel({ today, history }: {
         <p className="fine"><span className="steps-partial-key" aria-hidden="true"/> {en ? "Partial day" : "部分日"}
           {en ? " · 0 Recorded zero · — Missing" : " · 0 明确零步 · — 无记录"}</p>
         <p className="fine">{en ? "Average uses full days." : "平均值基于全天记录。"}
-          {stamp && (en ? ` Latest update ${stamp} PT.` : ` 最近更新（太平洋时间）${stamp}。`)}</p>
+          {stamp && (en ? ` Latest update ${stamp} PT.` : `最近更新 ${stamp}。`)}</p>
       </>}
     </div>}
   </details>;

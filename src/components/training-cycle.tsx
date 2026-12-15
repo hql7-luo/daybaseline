@@ -144,7 +144,7 @@ export function TrainingCyclePanel({ rows, today, settings, onSave }: {
         </li>;
       })}
     </ol>
-    <p className="fine cycle-help">{copy(`每个肌群单独判断。周历显示全部训练，只有主练才推进轮转。加练日练 ${muscles(cycle.extraMuscles)}。`,
+    <p className="fine cycle-help">{copy(`每个肌群单独判断。周历显示全部训练，只有主练才推进轮转。加练日练${muscles(cycle.extraMuscles)}。`,
       `The calendar shows all training. Only primary work advances each muscle group. Extra days train ${muscles(cycle.extraMuscles)}.`)}</p>
     {save && <div className="inline-actions wrap cycle-actions">
       <Button icon="edit" onClick={() => setDialog("edit")} disabled={busy}>{copy("编辑轮转", "Edit rotation")}</Button>

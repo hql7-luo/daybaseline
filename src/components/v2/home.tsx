@@ -226,7 +226,7 @@ export function SummaryTiles(){
     <section className="card tile sleepTile">
       <Head title={r.isToday?(en?'Last night':'昨夜睡眠'):(en?'Sleep':'睡眠')} icon="sleep" color="purple" more={()=>go('sleep')}/>
       <div className="numberRow"><strong className="measure"><Duration value={quality.daily_sleep?.mainMinutes}/></strong>
-        <button onClick={()=>open({type:'score'})}><Tag color="purple">{score.value==null?(en?'No score yet':'评分待定'):score.value+(en?' / 100':' 分')}</Tag></button></div>
+        <button onClick={()=>open({type:'score'})}><Tag color="purple">{score.value==null?(en?'No score yet':'评分待定'):(en?score.value+' / 100':'评分 '+score.value)}</Tag></button></div>
       <SleepBars/>
       <Legend items={[[ 'core',en?'Core':'核心'],['deep',en?'Deep':'深睡'],['rem','REM']]}/>
     </section>

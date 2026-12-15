@@ -80,11 +80,19 @@ export function sleepShortStamp(timestamp: string, english: boolean) {
   return english ? `${months[Number(parts.month) - 1]} ${parts.day}, ${parts.hour}:${parts.minute}` : `${parts.month}月${parts.day}日 ${parts.hour}:${parts.minute}`;
 }
 
+// Readable Pacific time with the year, for dates that can fall in another year: "2027年5月24日 14:59".
+export function sleepLongStamp(timestamp: string, english: boolean) {
+  const [day, time] = sleepStamp(timestamp).split(", ");
+  const [year, month, date] = day.split("-").map(Number);
+  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  return english ? `${months[month - 1]} ${date}, ${year}, ${time}` : `${year}年${month}月${date}日 ${time}`;
+}
+
 export function sleepDuration(minutes: number, english: boolean) {
   const hours = Math.floor(minutes / 60);
   const remainder = minutes % 60;
-  if (english) return hours > 0 ? `${hours}h ${remainder}m` : `${remainder}m`;
-  return hours > 0 ? `${hours} 小时 ${remainder} 分` : `${remainder} 分`;
+  if (english) return hours > 0 ? (remainder ? `${hours}h ${remainder}m` : `${hours}h`) : `${remainder}m`;
+  return hours > 0 ? (remainder ? `${hours} 小时 ${remainder} 分` : `${hours} 小时`) : `${remainder} 分`;
 }
 
 // Use a 24-hour clock across midnight. Rotate the clock at the largest gap.

@@ -409,7 +409,7 @@ export function TrainingPage({ today, day, selectDay, rows, presets, edit, remov
         <div className="training-stats">
           <div><span>{language === "en" ? "Main strength" : "主要力量训练"}</span><strong>{stats.strength} <small>{t("/ 4–5 天")}</small></strong><progress aria-label={language === "en" ? "Main strength days this week" : "本周主要力量训练天数"} max={5} value={Math.min(5, stats.strength)}/></div>
           <div><span>{t("篮球")}</span><strong>{stats.basketball} <small>{t("/ 2 天")}</small></strong><progress aria-label={t("本周篮球天数")} max={2} value={Math.min(2, stats.basketball)}/></div>
-          <div><span>{t("腿部")}</span><strong className="leg-status">{trainedLegs ? t("已训练") : t("待训练")}</strong><small>{t("每周至少 1 天")}</small></div>
+          <div><span>{t("腿")}</span><strong className="leg-status">{trainedLegs ? t("已训练") : t("待训练")}</strong><small>{t("每周至少 1 天")}</small></div>
         </div>
         <WorkoutAnalytics rows={rows} today={today} classified={classified} dailyStart={start}
           moveWeek={moveWeek} resetWeek={returnToCurrentWeek}/>

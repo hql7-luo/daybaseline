@@ -69,7 +69,7 @@ export function NutritionAnalytics({ records, profile, day, today, steps, flexib
         details: [
           ...meals.map((meal) => `${t(MEAL_LABELS[meal.meal])} · ${meal.kcal === null ? "—" : whole.format(meal.kcal) + " kcal"} · ${flexibleMarkerReason(meal, en)}`),
           delta === null ? "" : en ? `Difference from target ${delta > 0 ? "+" : ""}${format.format(delta)} ${unit}` :
-            `距当日目标 ${delta > 0 ? "+" : ""}${format.format(delta)} ${unit}`,
+            delta === 0 ? "与目标持平" : `比目标${delta > 0 ? "多" : "少"} ${format.format(Math.abs(delta))} ${unit}`,
           live ? (en ? "Today so far" : "今日截至目前") :
             date.nutritionIntake && !date.foodComplete ? (en ? "Partial log" : "当天记录可能未齐") : "",
           date.nutritionTarget ? date.targetSaved ? (en ? "Saved daily target" : "当日保存目标")
@@ -80,9 +80,9 @@ export function NutritionAnalytics({ records, profile, day, today, steps, flexib
     return <section className="nutrition-chart">
       <h3>{title}</h3>
       <div className="analytics-stats">
-        <div><span>{en ? "Completed-day average" : "已结束日期日均摄入"}</span><strong>{stats.average === null ? "—" : `${format.format(stats.average)} ${unit}`}</strong></div>
+        <div><span>{en ? "Completed-day average" : "日均摄入（不含今天）"}</span><strong>{stats.average === null ? "—" : `${format.format(stats.average)} ${unit}`}</strong></div>
         <div><span>{en ? "Days with intake" : "摄入记录覆盖"}</span><strong>{stats.recorded}/{range}</strong>
-          <span>{customView ? dateRangeLabel(period.days[0].day, coverageEnd, language) : en ? `Last ${range} days` : `近 ${range} 天`}{coverageEnd === today ? (en ? " · coverage only includes today" : " · 仅覆盖率含今天") : ""}</span></div>
+          <span>{customView ? dateRangeLabel(period.days[0].day, coverageEnd, language) : en ? `Last ${range} days` : `近 ${range} 天`}{coverageEnd === today ? (en ? " · coverage only includes today" : "，含今天") : ""}</span></div>
         <div><span>{en ? "Target met · complete days" : "目标达成 · 记全的日期"}</span><strong>{stats.complete ? `${stats.met}/${stats.complete}${en ? " days" : " 天"}` : "—"}</strong></div>
       </div>
       {points.some((point) => point.values[0] !== null) ? <AnalyticsPlot points={points} unit={unit} label={title} zero axisUnit valueLabels showEmptyAxis selectedDay={selected}

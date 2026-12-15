@@ -12,7 +12,7 @@ import { analyticsRows } from "../lib/analytics";
 import { flexibleAdvice, flexibleMealOverview, flexibleMealPlan, flexibleMeals, flexibleMarkerReason, flexiblePlanCopy } from "../lib/flexible-meals";
 import type { Night } from "../lib/sleep";
 import { dailyDeficitStatus, estimateWorkoutEnergy, type WorkoutEnergy } from "../lib/energy";
-import { dualWeight, loadNames, workoutStrength } from "../lib/strength";
+import { dualWeight, groupSets, loadNames, workoutStrength } from "../lib/strength";
 import { translate, type Language } from "../lib/locale";
 import { datedWeighIns, trend } from "../lib/trends";
 import { currentWeightTrend, weightTrendCoverage, weightTrendLabel } from "../lib/weight-trend";
@@ -57,16 +57,19 @@ export const nutritionCopy = {
 };
 
 // Use the same nutrient labels and gram precision as the overview.
-export function FoodMacros({ total, partial = false }: { total: Nutrition | null; partial?: boolean }) {
+// Calories with all three macros at 0 g usually means the macros were never entered, not that they are zero.
+const macrosMissing = (total: Nutrition | null) => total !== null && total.kcal >= 20 && MACROS.every((macro) => total[macro] === 0);
+
+export function FoodMacros({ total, partial = false, missingItems }: { total: Nutrition | null; partial?: boolean; missingItems?: number }) {
   const { language, t } = useLanguage();
   const en = language === "en";
-  // Calories with all three macros at 0 g usually means the macros were never entered, not that they are zero.
-  const missing = total !== null && total.kcal >= 20 && MACROS.every((macro) => total[macro] === 0);
+  const missing = macrosMissing(total);
   return <p className="food-macros">
     {MACROS.map((macro) => <span className={"macro " + macro} key={macro}>
       {t(NUTRIENT_LABEL[macro])} {total === null ? (en ? "Unknown" : "未知") : missing ? "—" : number.format(total[macro]) + " g"}
     </span>)}
-    {missing ? <small>{en ? "Macros not entered · check this food" : "未填三大营养素 · 待核对"}</small> :
+    {missingItems ? <small>{en ? `${missingItems} ${missingItems === 1 ? "item" : "items"} missing macros` : `${missingItems} 项缺三大营养素`}</small> :
+      missing ? <small>{en ? "Macros not entered" : "未填三大营养素"}</small> :
       total !== null && partial && <small>{en ? "Partial total" : "部分未知"}</small>}
   </p>;
 }
@@ -129,7 +132,7 @@ export function FoodList({ rows, onEdit, onDelete, onCopy, mealBadge, mealAccess
         {mealActions?.(meal)}
         {onCopy && <IconButton icon="copy" label={t`复制${t(MEAL_LABELS[meal])}到今天`} onClick={() => onCopy(meal, items)}/>}
       </div>
-      {showMacros && <FoodMacros total={total} partial={partial}/>}
+      {showMacros && <FoodMacros total={total} partial={partial} missingItems={portions.filter(({ nutrition }) => macrosMissing(nutrition?.total ?? null)).length}/>}
       {mealAccessory?.(meal)}
       {portions.map(({ row, nutrition, name, portion, label }) => {
         const description = <><strong>{name}</strong><span>{portion}</span></>;
@@ -203,10 +206,12 @@ export function WorkoutList({ rows, onEdit, onDelete, showDetails = false, showS
           <strong>{t(move.name)}</strong>
           <small>{[move.mode === "unknown" ? "" : loadNames[move.mode][language === "en" ? 1 : 0], t(move.variant)].filter(Boolean).join(" · ")}</small>
           <ul aria-label={language === "en" ? "Recorded sets" : "已记录的组"}>
-            {move.sets.map((set, setIndex) => <li key={setIndex}>
+            {groupSets(move.sets).map(({ set, count, index: setIndex }) => <li key={setIndex}>
               {set.warmup && <span className="fine">{language === "en" ? "Warm-up" : "热身"} · </span>}
+              {count > 1 ? <>{language === "en" ? `${count} sets × ${set.reps} reps` : `${count} 组 × ${set.reps} 次`}
+                {move.mode !== "bodyweight" && set.weight !== null && ` · ${dualWeight(set.weight, set.unit)}`}</> : <>
               {move.mode !== "bodyweight" && set.weight !== null && `${dualWeight(set.weight, set.unit)} × `}
-              {set.reps === null ? (language === "en" ? "Reps unrecorded" : "次数未记") : t`${set.reps} 次`}
+              {set.reps === null ? (language === "en" ? "Reps unrecorded" : "次数未记") : t`${set.reps} 次`}</>}
               {set.rir != null && <small className="fine"> · RIR {set.rir === 4 ? "4+" : set.rir}</small>}
               {set.note && <small className="fine"> · {set.note}</small>}
             </li>)}
@@ -396,7 +401,7 @@ function Budget({ day, records, profile, today, steps, flexibleDay, foods }: {
     { label: isToday ? copyEnergy.projectedBurn : copyEnergy.dailyBurn, value: day.expenditure },
   ];
   return <section className="card budget-card card-priority" aria-label={nutritionLabel} data-over={overBudget}>
-    <CardHead title={nutritionLabel}>{flexibleDay && <span className="flexible-day-badge"><i className="flexible-dot"/>{language === "en" ? "Flexible Day" : "放纵日"}</span>}</CardHead>
+    <CardHead title={nutritionLabel}>{flexibleDay && <span className="flexible-day-badge"><i className="flexible-dot"/>{language === "en" ? "Flexible Day" : "放纵餐"}</span>}</CardHead>
     <div className="energy-average-windows">
       <DailyBalanceAverage period={recentWeek} goal={day.deficitGoal}/>
       <DailyBalanceAverage period={recentMonth} goal={day.deficitGoal}/>

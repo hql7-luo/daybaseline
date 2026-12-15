@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { sleepCredential } from "../lib/supabase";
-import { sleepStamp } from "../lib/sleep";
+import { sleepLongStamp } from "../lib/sleep";
 import type { useCloudAuth } from "../lib/use-tracker";
 import { useLanguage } from "./language";
 import { Button, CardHead } from "./ui";
@@ -38,7 +38,7 @@ export function SleepConnection({ auth }: { auth: ReturnType<typeof useCloudAuth
 
   return <section className="card padded form-stack">
     <CardHead title={en ? "Muse sleep sync" : "Muse 睡眠同步"} icon="moon"/>
-    <p className="muted">{expires ? (en ? "Key expires " : "同步密钥有效期至 ") + sleepStamp(expires) + " PT" :
+    <p className="muted">{expires ? (en ? "Key expires " : "同步密钥有效期至 ") + sleepLongStamp(expires, en) :
       (en ? "Connect Muse with a key that only imports sleep and reports." : "用专用密钥连接 Muse，导入睡眠和报告。")}</p>
     {secret && <>
       <input className="sleep-key" readOnly type="password" value={secret} aria-label={en ? "New sleep key" : "新睡眠密钥"}/>

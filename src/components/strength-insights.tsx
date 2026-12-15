@@ -6,7 +6,7 @@ import { MUSCLES, MUSCLE_LABELS, workoutMuscles, type LogRow, type Muscle, type 
   type StrengthHistoryLink, type StrengthMove, type StrengthSet } from "../lib/model";
 import { chartAxis } from "../lib/chart-axis";
 import { number as formatNumber } from "../lib/nutrition";
-import { LB_IN_KG, definitionKey, dualWeight, linkedExerciseId, loadNames, matchingStrengthHistories, sameLoad, sessionVolume, setKg,
+import { LB_IN_KG, definitionKey, dualWeight, groupSets, linkedExerciseId, loadNames, matchingStrengthHistories, sameLoad, sessionVolume, setKg,
   strengthEntries, strengthHistorySetup, hasRecordedReps, workingSets, type ObservedRepSet, type StrengthEntry } from "../lib/strength";
 import { useLanguage } from "./language";
 import { Button, CardHead, Empty, ErrorText, Field, Icon, IconButton, Modal } from "./ui";
@@ -211,8 +211,9 @@ function MetricPlot({ label, unit, points, window, en, bars = false, integer = f
 function SetList({ session, en }: { session: Session; en: boolean }) {
   return <div className="strength-set-list">{session.entries.map(({ id, move }) => <div key={id}>
     {move.mode === "plates" && move.bar && <p className="fine">{en ? "Bar" : "杠铃杆"} {dualWeight(move.bar.weight, move.bar.unit)}</p>}
-    <ol>{move.sets.map((set, index) => <li key={index}>
-      <strong>{setLabel({ move, set, kg: null }, en)}</strong>
+    <ol>{groupSets(move.sets).map(({ set, count, index }) => <li key={index}>
+      <strong>{count > 1 ? `${en ? `${count} sets` : `${count} 组`} × ${setLabel({ move, set, kg: null }, en).split(" × ").reverse().join(" · ")}`
+        : setLabel({ move, set, kg: null }, en)}</strong>
       {set.warmup && <small>{en ? "Warm-up" : "热身"}</small>}{set.note && <p>{set.note}</p>}
     </li>)}</ol>
   </div>)}</div>;

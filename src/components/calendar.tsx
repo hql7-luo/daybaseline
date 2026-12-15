@@ -29,14 +29,14 @@ const weekdays = { zh: ["周一", "周二", "周三", "周四", "周五", "周�
   en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] };
 const calendarCopy = {
   zh: {
-    partial: "未确认", complete: "记全", review: "待核对",
-    legend: "历史日期显示估算差值（kcal）。* 表示饮食或训练资料可能未齐。今天显示已记摄入。",
+    partial: "未确认", complete: "记全", review: "待核对", ongoing: "进行中",
+    legend: "历史日期显示估算差值（kcal）。* 表示饮食或训练资料可能未齐。今天显示已记摄入，记录中显示“进行中”。",
     colors: ["缺口在目标区间内", "缺口偏小", "缺口偏大", "盈余"],
     loggedGoals: "有摄入日的预算", estimatedBurn: "估算日消耗合计", totalBalance: "累计估算热量差",
     currentGoals: "未保存的历史目标按当前设置计算。",
   },
   en: {
-    partial: "Unconfirmed", complete: "Complete", review: "Review",
+    partial: "Unconfirmed", complete: "Complete", review: "Review", ongoing: "In progress",
     legend: "Past days show estimated balances (kcal). * indicates possible gaps in food or workout logs. Today shows logged intake.",
     colors: ["Deficit in goal range", "Small deficit", "Large deficit", "Surplus"],
     loggedGoals: "Goals on logged days", estimatedBurn: "Burn on estimated days", totalBalance: "Total est. calorie balance",
@@ -102,13 +102,14 @@ export function PeriodHeading({ label, canAdvance, move, insideDialog = false }:
 }
 
 // Date pickers show the amount logged and its completeness.
-function intakeCell(stats: CalendarDayStats, language: Language, t: Translate): CalendarCell {
+function intakeCell(stats: CalendarDayStats, language: Language, t: Translate, today?: string): CalendarCell {
   const { day, kcal, uncomputedFood } = stats;
   const copy = calendarCopy[language];
   if (kcal === null) return uncomputedFood ? { day, label: nutritionCopy[language].foodNeedsReview, caption: copy.review, tone: "recorded" } :
     { day, label: t("未记饮食") };
   const value = whole.format(kcal);
-  const caption = uncomputedFood ? copy.review : intakeStatus(stats, language);
+  const open = day === today && !uncomputedFood && stats.foodCompletion !== "manual" && stats.foodCompletion !== "smart";
+  const caption = uncomputedFood ? copy.review : open ? copy.ongoing : intakeStatus(stats, language);
   return { day, label: `${t`${t("已记摄入")}，${value} 千卡`} · ${caption}`, value, caption, tone: "recorded" };
 }
 
@@ -116,7 +117,7 @@ function intakeCell(stats: CalendarDayStats, language: Language, t: Translate): 
 function balanceCell(stats: CalendarDayStats, today: string, language: Language, t: Translate): CalendarCell {
   const { day, shortfall, energy } = stats;
   const estimate = historyBalance(stats);
-  if (day >= today || estimate === null) return intakeCell(stats, language, t);
+  if (day >= today || estimate === null) return intakeCell(stats, language, t, today);
   const kind = balanceKind(estimate);
   const value = whole.format(Math.abs(estimate));
   const label = [t`${t(`估算${kind}`)}，${value} 千卡`, intakeStatus(stats, language),
@@ -147,7 +148,7 @@ export function CalendarGrid({ days, selected, today, monthLabel, select, food =
           aria-current={day === today ? "date" : undefined}
           aria-label={future ? `${dateTitle(day, language)} · ${healthCopy[language].future}` : `${dateTitle(day, language)}${language === "zh" ? "，" : ", "}${label}`} className={`calendar-day ${tone ?? ""}`} data-partial={partial || undefined} onClick={() => select(day)}>
           <strong>{Number(day.slice(8, 10))}{flexible && <i className="flexible-dot" data-source={flexible} title={flexibleTitle} aria-hidden="true"/>}{event && <i className="calendar-event-dot" data-category={event} aria-hidden="true"/>}</strong>
-          {flexible && <span className="calendar-flexible-day" aria-hidden="true">{language === "en" ? "Flexible Day" : "放纵日"}</span>}
+          {flexible && <span className="calendar-flexible-day" aria-hidden="true">{language === "en" ? "Flexible Day" : "放纵餐"}</span>}
           {value && <small>{value}</small>}
           {foodSummary && <span className="food-calendar-summary">{foodSummary}</span>}
           {caption && <span>{caption}</span>}
@@ -226,7 +227,7 @@ export function MonthDatePicker({ rows, profile, today, selected, mode, select, 
   const days = useMemo(() => {
     if (mode !== "training") {
       return calendarStats(rows, profile, start, end, today, undefined, steps).days.map((day) => mode === "balance"
-        ? balanceCell(day, today, language, t) : intakeCell(day, language, t));
+        ? balanceCell(day, today, language, t) : intakeCell(day, language, t, today));
     }
     const counts = new Map<string, number>();
     for (const { payload: { day } } of recordsOf(rows, "workout")) {
@@ -325,7 +326,7 @@ export function CalendarPage({ rows, profile, today, now, auth, examples, stepHi
     cell.flexible = flexibleMarker(meals);
     if (cell.flexible) {
       cell.flexibleTitle = meals.map((meal) => flexibleMarkerReason(meal, language === "en")).join(" · ");
-      cell.label += (language === "en" ? " · Flexible Day · " : " · 放纵日 · ") + cell.flexibleTitle;
+      cell.label += (language === "en" ? " · Flexible Day · " : " · 放纵餐 · ") + cell.flexibleTitle;
     }
     const entries = visibleEvents.filter(({ payload }) => payload.start <= stats.day && payload.end >= stats.day);
     if (!entries.length) return cell;

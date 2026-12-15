@@ -41,7 +41,7 @@ export function ProgressAnalytics({ rows, profile, today, steps }: { rows: Row[]
     </div>
     <div className="analytics-group"><h3>{balanceLabel} · kcal</h3>
       {/* Same convention as the overview: intake minus burn, so a deficit sits below zero in blue. */}
-      <AnalyticsPlot unit="kcal" label={balanceLabel} kind="bars" zero magnitude selectedDay={selectedWeek} onSelectDay={setSelected}
+      <AnalyticsPlot unit="kcal" label={balanceLabel} kind="bars" zero magnitude exclusive selectedDay={selectedWeek} onSelectDay={setSelected}
         series={[{ label: en ? "Deficit" : "缺口", color: "var(--blue)" },
           { label: en ? "Surplus" : "盈余", color: "var(--orange)" }]}
         points={points.map((point, i) => {

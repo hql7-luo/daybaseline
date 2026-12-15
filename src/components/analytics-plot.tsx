@@ -17,7 +17,7 @@ const width = 720;
 const height = 160;
 
 // All points get the same time slot. Unrecorded values interrupt lines and leave bars empty.
-export function AnalyticsPlot({ points, series, unit, kind = "line", reference, label, zero = false, showLegend = true, calendar = false, connect = false, selectedDay, onSelectDay, duration, barLabels = false, onOpenDay, showEmptyAxis = false, axisUnit = false, valueLabels = false, onPan, magnitude = false, signWords }: {
+export function AnalyticsPlot({ points, series, unit, kind = "line", reference, label, zero = false, showLegend = true, calendar = false, connect = false, selectedDay, onSelectDay, duration, barLabels = false, onOpenDay, showEmptyAxis = false, axisUnit = false, valueLabels = false, onPan, magnitude = false, signWords, exclusive = false }: {
   points: PlotPoint[]; series: PlotKey[]; unit: string; kind?: "line" | "stack" | "bars";
   reference?: number | null; label: string; zero?: boolean; showLegend?: boolean; calendar?: boolean; connect?: boolean; selectedDay?: string; onSelectDay?: (day: string) => void;
   duration?: DurationDisplay; barLabels?: boolean; onOpenDay?: (day: string) => void; showEmptyAxis?: boolean;
@@ -26,6 +26,8 @@ export function AnalyticsPlot({ points, series, unit, kind = "line", reference, 
   magnitude?: boolean;
   // Names the sign when magnitude hides it, e.g. deficit below zero and surplus above.
   signWords?: { negative: string; positive: string };
+  /** The series never overlap (deficit or surplus), so the readout names only the one with a value. */
+  exclusive?: boolean;
 }) {
   const { language } = useLanguage();
   const en = language === "en";
@@ -75,8 +77,9 @@ export function AnalyticsPlot({ points, series, unit, kind = "line", reference, 
   const formatter = new Intl.NumberFormat(en ? "en-US" : "zh-CN", { maximumFractionDigits: ["kcal", "steps", "步"].includes(unit) ? 0 : 1 });
   const fmt = (value: number) => formatter.format(magnitude ? Math.abs(value) : value);
   const noData = en ? "No record" : "暂无记录";
-  const describe = (point: PlotPoint) => point.state ? point.details : point.valueLabel ?? point.values.map((value, i) =>
-    `${signWords && value !== null && value !== 0 ? (value < 0 ? signWords.negative : signWords.positive) : series[i].label} ${value === null ? noData : duration ? duration.format(value) : `${fmt(value)} ${unit}`}`).join(" · ");
+  const describe = (point: PlotPoint) => point.state ? point.details : point.valueLabel ?? (exclusive && point.values.every((value) => value === null) ? noData
+    : point.values.map((value, i) => exclusive && value === null ? null :
+    `${signWords && value !== null && value !== 0 ? (value < 0 ? signWords.negative : signWords.positive) : series[i].label} ${value === null ? noData : duration ? duration.format(value) : `${fmt(value)} ${unit}`}`).filter((part) => part !== null).join(" · "));
   const dateText = (point: PlotPoint) => compactDay(point.day, language);
   const slotWidth = plotWidth / points.length;
   const minimumDateWidth = 49;
@@ -84,8 +87,13 @@ export function AnalyticsPlot({ points, series, unit, kind = "line", reference, 
   const rawDates = points.length <= 7 && (!plotWidth || slotWidth >= minimumDateWidth)
     ? points.map((_, i) => i)
     : [...new Set([0, 1, 2, 3, 4].map((i) => Math.round(i * (points.length - 1) / 4)))];
+  // Label only the selected day and the highest and lowest values so the line stays readable.
+  const labelled = points.map((point) => point.values[0]).filter((value): value is number => value !== null);
+  const peakAt = labelled.length ? points.findIndex((point) => point.values[0] === Math.max(...labelled)) : -1;
+  const lowAt = labelled.length ? points.findIndex((point) => point.values[0] === Math.min(...labelled)) : -1;
   const labelCandidates = valueLabels && plotWidth > 0
-    ? points.flatMap((point, i) => point.values[0] === null ? [] : [{ i, label: fmt(point.values[0]), position: x(i) / width * plotWidth }]) : [];
+    ? points.flatMap((point, i) => point.values[0] === null || (i !== index && i !== peakAt && i !== lowAt) ? []
+      : [{ i, label: fmt(point.values[0]), position: x(i) / width * plotWidth }]) : [];
   const packedLabels: typeof labelCandidates = [];
   for (const item of [...labelCandidates].sort((a, b) => Number(b.i === index) - Number(a.i === index))) {
     const room = item.label.length * 3.2 + 2;

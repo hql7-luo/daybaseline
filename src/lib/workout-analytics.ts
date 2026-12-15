@@ -13,7 +13,8 @@ export function formatWorkoutDuration(minutes: number, language: Language, compa
   const hours = Math.floor(total / 60);
   const rest = total % 60;
   if (language === "en") return hours ? `${hours}h${rest ? `${compact ? "" : " "}${rest}m` : ""}` : `${total}m`;
-  return hours ? `${hours}${compact ? "时" : "小时"}${rest ? `${rest}分` : ""}` : `${total}${compact ? "分" : "分钟"}`;
+  if (compact) return hours ? `${hours}时${rest ? `${rest}分` : ""}` : `${total}分`;
+  return hours ? `${hours} 小时${rest ? ` ${rest} 分` : ""}` : `${total} 分`;
 }
 
 // Use regular half-hour or whole-hour increments for readable axes.

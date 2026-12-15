@@ -29,6 +29,20 @@ export function dualWeight(weight: number | null, unit: WeightUnit | null) {
   return `${pounds} lb (${kilos} kg)`;
 }
 
+// Fold back-to-back sets with the same load, reps and effort into one line, as "5 sets × 9 reps · 140 lb".
+export function groupSets(sets: StrengthSet[]) {
+  const groups: { set: StrengthSet; count: number; index: number }[] = [];
+  sets.forEach((set, index) => {
+    const last = groups.at(-1);
+    const same = last !== undefined && !set.note && !last.set.note && set.reps !== null && last.set.reps === set.reps
+      && last.set.weight === set.weight && last.set.unit === set.unit && Boolean(last.set.warmup) === Boolean(set.warmup)
+      && (last.set.rir ?? null) === (set.rir ?? null);
+    if (same) last.count += 1;
+    else groups.push({ set, count: 1, index });
+  });
+  return groups;
+}
+
 // Normalize comparing values without altering any historical input.
 export function setKg(move: StrengthDefinition, set: StrengthSet): number | null {
   if (set.weight === null || set.unit === null || !Number.isFinite(set.weight) || set.weight < 0

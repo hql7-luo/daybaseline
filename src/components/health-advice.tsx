@@ -299,7 +299,7 @@ export function HealthAdvice({ overview = false, assessment, view, rows, profile
     </> : <>
       <div className="health-priority" aria-live="polite">
         {advice.priorities.filter((item) => !hideSleep || item.category !== "sleep").map((item) => <p key={item.code} data-advice={item.code}>
-          {en ? item.finding_en : item.finding_zh} {item.action_en && <AdviceAction text={en ? item.action_en : item.action_zh}
+          {en ? item.finding_en : item.finding_zh}{en ? " " : ""}{item.action_en && <AdviceAction text={en ? item.action_en : item.action_zh}
             emphasis={en ? item.emphasis_en : item.emphasis_zh}/>}
         </p>)}
       </div>
