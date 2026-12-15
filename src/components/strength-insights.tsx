@@ -507,7 +507,7 @@ function InsightsCard({ rows, today, focus, favorites, historyLinks, saveHistory
   const oldest = activeView === "frequency" ? frequencyStart : scopedWorkouts.at(-1)?.payload.day;
   const window = { start: range === "all" ? oldest ?? today : shiftDay(today, 1 - range), end: today };
   const tabs = { performance: en ? "Performance" : "表现", volume: en ? "Volume" : "训练量", frequency: en ? "Frequency" : "频率" };
-  const optionLabel = (choice: StrengthDefinition) => [t(choice.name), t(choice.variant), loadNames[choice.mode][en ? 1 : 0],
+  const optionLabel = (choice: StrengthDefinition) => [t(choice.name), t(choice.variant), choice.mode === "unknown" ? "" : loadNames[choice.mode][en ? 1 : 0],
     choice.mode === "dumbbell" ? (choice.dumbbells === 1 ? (en ? "1 dumbbell" : "单只") : (en ? "2 dumbbells" : "双只")) : "",
     t(MUSCLE_LABELS[choice.muscle])].filter(Boolean).join(" · ");
 

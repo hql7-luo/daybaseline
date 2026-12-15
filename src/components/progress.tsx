@@ -13,6 +13,7 @@ import { datedWeighIns, trend, trendReview } from "../lib/trends";
 import { currentWeightTrend, weightTrendCoverage, weightTrendLabel } from "../lib/weight-trend";
 import { Button, CardHead, Empty, ErrorText, Field, IconButton, Modal } from "./ui";
 import { WeightPlot } from "./weight-plot";
+import { weightJumps } from "../lib/weight-jumps";
 import type { SleepView } from "../lib/use-sleep";
 import { WeightAnalysis } from "./weight-analysis";
 import { TdeeCalibration } from "./tdee-calibration";
@@ -46,15 +47,17 @@ export function WeightModal({ today, date, initial, save, close }: {
   </Modal>;
 }
 
-export function ProgressPage({ today, rows, records, profile, sleep, add, edit, remove, confirm, confirmCalibration, restoreCalibration, steps }: {
+export function ProgressPage({ today, rows, records, profile, sleep, add, edit, remove, confirm, confirmCalibration, restoreCalibration, confirmSmartDays, steps }: {
   today: string; rows: LogRow<"weight">[]; records: Row[]; profile: Profile; sleep: SleepView; add: () => void; edit: (row: LogRow<"weight">) => void;
   remove: (row: LogRow<"weight">) => void; confirm: (day: string) => Promise<void>;
   steps: StepIndex; confirmCalibration: (proposal: CalibrationResult) => Promise<void>;
+  confirmSmartDays?: (days: string[]) => Promise<void>;
   restoreCalibration: (index: number, entry?: NonNullable<Profile["energyCalibrations"]>[number]) => Promise<void>;
 }) {
   const { t, language } = useLanguage();
   const [days, setDays] = useState(30);
   const [visible, setVisible] = useState(12);
+  const jumps = weightJumps(rows.map(({ payload }) => ({ day: payload.day, kg: payload.kg })));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const actual = datedWeighIns(analyticsRows(records));
@@ -93,7 +96,7 @@ export function ProgressPage({ today, rows, records, profile, sleep, add, edit, 
     </section>
     <div className="subpage-grid">
       <div className="dashboard-column">
-        <TdeeCalibration records={records} profile={profile} today={today} steps={steps} confirm={confirmCalibration} restore={restoreCalibration}/>
+        <TdeeCalibration records={records} profile={profile} today={today} steps={steps} confirm={confirmCalibration} restore={restoreCalibration} confirmSmart={confirmSmartDays}/>
         <section className="card padded">
           <CardHead title={language === "en" ? "Weight loss analysis" : "智能减脂分析"} icon="pulse">
             {exampleReview && <span className="fine">{language === "en" ? "Fictional example" : "模拟示例"}</span>}
@@ -125,7 +128,8 @@ export function ProgressPage({ today, rows, records, profile, sleep, add, edit, 
         <CardHead title={t("称重记录")} icon="scale"/>
         {rows.length ? [...rows].sort((a, b) => b.payload.day.localeCompare(a.payload.day)).slice(0, visible).map((row) =>
           <div className="history-row" key={row.id}>
-            <time dateTime={row.payload.day}>{compactDay(row.payload.day, language, true)}</time><strong>{number.format(row.payload.kg)} kg</strong>
+            <time dateTime={row.payload.day}>{compactDay(row.payload.day, language, true)}{jumps.has(row.payload.day) &&
+              <span className="weight-jump-tag">{t("请核对")}</span>}</time><strong>{number.format(row.payload.kg)} kg</strong>
             <IconButton icon="edit" label={t`编辑 ${compactDay(row.payload.day, language, true)} 体重`} onClick={() => edit(row)}/>
             <IconButton icon="trash" label={t`删除 ${compactDay(row.payload.day, language, true)} 体重`} onClick={() => remove(row)}/>
           </div>) : <Empty icon="scale" title={t("还没有称重记录。")} action={<Button icon="plus" onClick={add}>{t("录入体重")}</Button>}/>}

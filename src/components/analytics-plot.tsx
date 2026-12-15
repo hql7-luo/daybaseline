@@ -17,13 +17,15 @@ const width = 720;
 const height = 160;
 
 // All points get the same time slot. Unrecorded values interrupt lines and leave bars empty.
-export function AnalyticsPlot({ points, series, unit, kind = "line", reference, label, zero = false, showLegend = true, calendar = false, connect = false, selectedDay, onSelectDay, duration, barLabels = false, onOpenDay, showEmptyAxis = false, axisUnit = false, valueLabels = false, onPan, magnitude = false }: {
+export function AnalyticsPlot({ points, series, unit, kind = "line", reference, label, zero = false, showLegend = true, calendar = false, connect = false, selectedDay, onSelectDay, duration, barLabels = false, onOpenDay, showEmptyAxis = false, axisUnit = false, valueLabels = false, onPan, magnitude = false, signWords }: {
   points: PlotPoint[]; series: PlotKey[]; unit: string; kind?: "line" | "stack" | "bars";
   reference?: number | null; label: string; zero?: boolean; showLegend?: boolean; calendar?: boolean; connect?: boolean; selectedDay?: string; onSelectDay?: (day: string) => void;
   duration?: DurationDisplay; barLabels?: boolean; onOpenDay?: (day: string) => void; showEmptyAxis?: boolean;
   axisUnit?: boolean; valueLabels?: boolean; onPan?: (days: number) => void;
   /** Show values without their sign; the series label already says deficit or surplus. */
   magnitude?: boolean;
+  // Names the sign when magnitude hides it, e.g. deficit below zero and surplus above.
+  signWords?: { negative: string; positive: string };
 }) {
   const { language } = useLanguage();
   const en = language === "en";
@@ -74,7 +76,7 @@ export function AnalyticsPlot({ points, series, unit, kind = "line", reference, 
   const fmt = (value: number) => formatter.format(magnitude ? Math.abs(value) : value);
   const noData = en ? "No record" : "暂无记录";
   const describe = (point: PlotPoint) => point.state ? point.details : point.valueLabel ?? point.values.map((value, i) =>
-    `${series[i].label} ${value === null ? noData : duration ? duration.format(value) : `${fmt(value)} ${unit}`}`).join(" · ");
+    `${signWords && value !== null && value !== 0 ? (value < 0 ? signWords.negative : signWords.positive) : series[i].label} ${value === null ? noData : duration ? duration.format(value) : `${fmt(value)} ${unit}`}`).join(" · ");
   const dateText = (point: PlotPoint) => compactDay(point.day, language);
   const slotWidth = plotWidth / points.length;
   const minimumDateWidth = 49;

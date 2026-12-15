@@ -187,7 +187,7 @@ function ProfileForm({ profile, latest, records, today, save, steps }: {
             <small className="fine">{perKg(draft.protein)} · {macroWeightLabel} {macroWeight > 0 ? `${number.format(macroWeight)} kg` : "—"}</small></Field>
           <Field label={t("脂肪目标（g/天）")}><input type="number" inputMode="decimal" min="0" max="500" step="any" required value={draft.fat}
             onChange={(e) => update({ fat: Number(e.target.value) })}/>
-            <small className="fine">{perKg(draft.fat)}{fatEnergyShare && (en ? ` · ${fatEnergyShare} of today’s saved calorie budget` : ` · 占今日已保存预算 ${fatEnergyShare}`)}</small></Field>
+            <small className="fine">{perKg(draft.fat)}{fatEnergyShare && (en ? ` · about ${fatEnergyShare} of today’s calorie budget` : ` · 约占今日摄入预算 ${fatEnergyShare}`)}</small></Field>
         </div>
       </div>
       <Field label={language === "en" ? "Sleep goal (hours, optional)" : "睡眠目标（小时，可选）"}>

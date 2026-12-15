@@ -4,6 +4,7 @@ import type { StepIndex } from "../lib/steps";
 import { useMemo, useState } from "react";
 import { reviewTdeeCalibrations, type CalibrationResult } from "../lib/calibration";
 import { calendarStats } from "../lib/calendar";
+import { compactDay } from "../lib/dates";
 import { activeCalibration, suggestedIntake } from "../lib/energy";
 import type { CalibrationWindow, Profile, Row } from "../lib/model";
 import { DEMO_EDITION } from "../lib/public-config";
@@ -51,9 +52,10 @@ function range(value: ReturnType<typeof suggestedIntake>) {
   return value.min === value.max ? kcal(value.min) : `${whole.format(value.min)}–${whole.format(value.max)} kcal`;
 }
 
-export function TdeeCalibration({ records, profile, today, confirm, restore, steps }: {
+export function TdeeCalibration({ records, profile, today, confirm, restore, confirmSmart, steps }: {
   records: Row[]; profile: Profile; today: string; steps: StepIndex; confirm: (proposal: CalibrationResult) => Promise<void>;
   restore: (index: number, entry?: NonNullable<Profile["energyCalibrations"]>[number]) => Promise<void>;
+  confirmSmart?: (days: string[]) => Promise<void>;
 }) {
   const { language, t } = useLanguage();
   const en = language === "en";
@@ -61,6 +63,7 @@ export function TdeeCalibration({ records, profile, today, confirm, restore, ste
   const [days, setDays] = useState<CalibrationWindow>(14);
   const [pending, setPending] = useState<CalibrationResult | null>(null);
   const [restoreIndex, setRestoreIndex] = useState<number | null>(null);
+  const [smartReview, setSmartReview] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const example = DEMO_EDITION && records.some(({ sample }) => sample)
@@ -123,6 +126,15 @@ export function TdeeCalibration({ records, profile, today, confirm, restore, ste
     finally { setBusy(false); }
   }
 
+  async function applySmart() {
+    if (!smartReview || !confirmSmart || busy) return;
+    setBusy(true);
+    setError("");
+    try { await confirmSmart(smartReview); setSmartReview(null); }
+    catch (failure) { setError((failure as Error).message); }
+    finally { setBusy(false); }
+  }
+
   async function applyRestore() {
     if (restoreIndex === null || busy) return;
     setBusy(true);
@@ -164,6 +176,8 @@ export function TdeeCalibration({ records, profile, today, confirm, restore, ste
     </details>
     {result.reason && <p className="fine">{reasons[result.reason]}
       {(result.reason === "food-coverage" || result.reason === "weight-coverage") && ` ${minimum}`}</p>}
+    {!example && confirmSmart && result.smartFoodDays > 0 && <div><Button onClick={() => { setError(""); setSmartReview(result.smartDays); }}>
+      {en ? `Review ${result.smartFoodDays} smart-confirmed days` : `核对 ${result.smartFoodDays} 天智能确认`}</Button></div>}
     {active && <p className="fine">{en ? `Active since ${active.fromDay}` : `${active.fromDay} 起使用`}
       {` · ${copy.baseline} ${kcal(active.baseline)}`}</p>}
     {result.suggestion && <div><Button icon="check" disabled={alreadyApplied}
@@ -183,6 +197,15 @@ export function TdeeCalibration({ records, profile, today, confirm, restore, ste
       <p>{restoreEntry && !restoreEntry.formula ? restoreEntry.fromDay + " · " + kcal(restoreEntry.baseline)
         : (en ? "Formula baseline" : "公式基准")}</p>
       <p className="fine">{copy.effective}</p>
+      <ErrorText>{error}</ErrorText>
+    </Modal>}
+    {smartReview && <Modal title={en ? "Count smart-confirmed days" : "把智能确认日算进校准"} close={() => { if (!busy) setSmartReview(null); }} footer={
+      <><Button disabled={busy} onClick={() => setSmartReview(null)}>{t("取消")}</Button>
+        <Button variant="primary" disabled={busy} onClick={applySmart}>{busy ? t("正在保存…") : (en ? "Mark as complete" : "全部标为手动记全")}</Button></>
+    }>
+      <p>{smartReview.map((day) => compactDay(day, language)).join("、")}</p>
+      <p className="fine">{en ? "Mark these days complete only if every meal was logged. They will then count toward calibration. You can reopen any day from the calendar."
+        : "只有每餐都记了，才把这些天标为手动记全。标记后会计入校准，之后也可以在日历里逐天取消。"}</p>
       <ErrorText>{error}</ErrorText>
     </Modal>}
     {pending && candidate && <Modal title={copy.review} close={() => { if (!busy) setPending(null); }} footer={

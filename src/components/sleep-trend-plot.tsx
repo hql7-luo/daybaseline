@@ -13,10 +13,16 @@ const words = {
   en: { core: "Core", deep: "Deep", rem: "REM", awake: "Awake", unknown: "Unclassified", additional: "Additional sleep", unset: "Unknown" },
 };
 
-function compactDuration(minutes: number, english: boolean) {
+// Hours and minutes as separate parts, so a narrow column can stack them on two lines.
+function durationParts(minutes: number, english: boolean) {
   const hours = Math.floor(minutes / 60);
   const remainder = minutes % 60;
-  return hours ? (english ? `${hours}h${remainder ? `${remainder}m` : ""}` : `${hours}时${remainder ? ` ${remainder}分` : ""}`) : `${remainder}${english ? "m" : "分"}`;
+  if (!hours) return [english ? `${remainder}m` : `${remainder} 分`];
+  return [english ? `${hours}h` : `${hours} 小时`, ...(remainder ? [english ? `${remainder}m` : `${remainder} 分`] : [])];
+}
+
+function compactDuration(minutes: number, english: boolean) {
+  return durationParts(minutes, english).join(english ? "" : " ");
 }
 
 export function SleepTrendPlot({ slots, day, today, goal, gap, select }: {
@@ -96,7 +102,7 @@ export function SleepTrendPlot({ slots, day, today, goal, gap, select }: {
                   </span>
                   {awake > 0 && <span className="sleep-awake-separate" aria-hidden="true" style={{ ...marker(total), height: `${100 * awake / ceiling}%` }}/>}
                   <span aria-hidden="true" className="sleep-chart-value" style={marker(total + awake)}>
-                    {compactDuration(totalMinutes, en).split(" ").map((part) => <span key={part}>{part}</span>)}
+                    {durationParts(totalMinutes, en).map((part) => <span key={part}>{part}</span>)}
                   </span>
                 </> : <span className="sleep-chart-missing" aria-hidden="true"/>}
                 <span className="sleep-chart-date" aria-hidden="true">{compactDay(date, language)}</span>
@@ -109,7 +115,7 @@ export function SleepTrendPlot({ slots, day, today, goal, gap, select }: {
     <div className="sleep-plot-readout" aria-live="polite">
       {[...SLEEP_STAGES, "awake", "unknown"].map((entry) => {
         const stage = entry as keyof typeof labels;
-        const value = stage === "awake" ? breakdown?.awake : stage === "unknown" ? breakdown?.unclassified :
+        const value = stage === "awake" ? breakdown?.awake : stage === "unknown" ? (breakdown ? breakdown.unclassified : inspected.sleep.mainMinutes) :
           (stage === "unset" || stage === "additional") ? null : breakdown?.minutes[stage];
         const share = stage === "core" || stage === "deep" || stage === "rem" ? breakdown?.share[stage] : null;
         return <span key={stage}><i data-stage={stage}/>{labels[stage]} <strong>{value == null ? labels.unset : compactDuration(value, en)}
@@ -118,6 +124,8 @@ export function SleepTrendPlot({ slots, day, today, goal, gap, select }: {
       {slots.some(({ sleep }) => (sleep.extraMinutes ?? 0) > 0) && <span><i data-stage="additional"/>{labels.additional}
         <strong>{inspected.sleep.extraMinutes ? compactDuration(inspected.sleep.extraMinutes, en) : "—"}</strong></span>}
     </div>
+    {slots.some(({ night, sleep }) => (sleep.mainMinutes ?? 0) > 0 && (!night || sleep.usesExplicitMain || (sleepStages(night).unclassified ?? 0) > 2)) &&
+      <p className="fine">{en ? "Grey shows unclassified sleep: the source gave no stage data for that time." : "灰色为未分期睡眠：来源没有这段时间的阶段数据。"}</p>}
     {breakdown?.incompatible ? <p className="fine">{en ? "Stage totals exceed recorded sleep. The chart shows unclassified sleep for this night." :
       "阶段合计超过实际睡眠，图中这晚显示为未分期睡眠。"}</p> :
       breakdown?.rounding ? <p className="fine">{en ? "Source stage totals are within two minutes of recorded sleep." : "阶段合计与实际时长相差不超过两分钟，可能来自取整。"}</p> : null}

@@ -3,6 +3,7 @@ import { chartAxis } from "../lib/chart-axis";
 import { compactDay, dayIndex, shiftDay } from "../lib/dates";
 import { rollingWeights, type WeighIn } from "../lib/trends";
 import { Empty } from "./ui";
+import { weightJumps } from "../lib/weight-jumps";
 
 export function WeightPlot({ rows, today, days, large = false }: { rows: WeighIn[]; today: string; days: number; large?: boolean }) {
   const { t, language } = useLanguage();
@@ -20,6 +21,8 @@ export function WeightPlot({ rows, today, days, large = false }: { rows: WeighIn
   const line = (list: WeighIn[]) => list.map(({ day, kg }, index) => `${index ? "L" : "M"}${x(day)},${y(kg)}`).join(" ");
   const dateMarks = [first, shiftDay(first, Math.round((days - 1) / 2)), today];
   const latest = points.at(-1)!;
+  const jumps = weightJumps(rows);
+  const jump = [...jumps].filter(([day]) => day >= first && day <= today).at(-1);
   return <div className={`weight-plot ${large ? "plot-large" : ""}`}>
     <div className="weight-plot-y" aria-hidden="true">
       {ticks.map((kg) => <span key={kg} style={{ top: `${y(kg) / height * 100}%` }}>{kg}</span>)}
@@ -28,10 +31,13 @@ export function WeightPlot({ rows, today, days, large = false }: { rows: WeighIn
       {ticks.map((kg) => <path key={kg} className="plot-grid" d={`M${left},${y(kg)}H${right}`}/>)}
       <path className="plot-actual" d={line(points)}/>
       {smooth.length > 1 && <path className="plot-average" d={line(smooth)}/>}
-      {points.map(({ day, kg }) => <circle className="weight-plot-point" key={day} cx={x(day)} cy={y(kg)} r={3.5} fill="var(--blue)">
+      {points.map(({ day, kg }) => <circle className="weight-plot-point" key={day} cx={x(day)} cy={y(kg)} r={3.5} fill={jumps.has(day) ? "var(--orange)" : "var(--blue)"}>
         <title>{compactDay(day, language)} · {kg} kg</title>
       </circle>)}
     </svg>
+    {jump && <p className="fine weight-plot-jump">{language === "en"
+      ? `${compactDay(jump[0], language)} is ${Math.abs(jump[1]).toFixed(1)} kg ${jump[1] > 0 ? "above" : "below"} the previous weigh-in. Check that it was entered correctly.`
+      : `${compactDay(jump[0], language)} 比前一次称重${jump[1] > 0 ? "多" : "少"} ${Math.abs(jump[1]).toFixed(1)} kg，请核对是否记错。`}</p>}
     <div className="weight-plot-dates" aria-hidden="true">{dateMarks.map((day) => <span key={day}>{compactDay(day, language)}</span>)}</div>
     {smooth.length > 1 && <div className="chart-legend weight-plot-legend"><span>{t("实际体重")}</span><span>{t("7 日滚动平均")}</span></div>}
   </div>;

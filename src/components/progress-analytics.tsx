@@ -19,13 +19,15 @@ export function ProgressAnalytics({ rows, profile, today, steps }: { rows: Row[]
   const data = useMemo(() => weeklyProgress(rows, profile, today, range, steps), [rows, profile, today, range, steps]);
   const balanceLabel = en ? "Estimated daily balance" : "日均估算热量差";
   const weightLabel = en ? "Average weight" : "周平均体重";
-  const points = data.weeks.map((week) => ({
+  // A leading partial week makes the axis jump (11/14, then 11/16). Chart full weeks; the totals above still count every day.
+  const weeks = data.weeks.length > 1 && data.weeks[0].days < 7 ? data.weeks.slice(1) : data.weeks;
+  const points = weeks.map((week) => ({
     day: week.start, label: dateRangeLabel(week.start, week.end, language), details: en
       ? `Intake ${week.foodDays}/${week.days} · complete ${week.completeFood}/${week.days} · balance ${week.balanceDays}/${week.days} · weight ${week.weightDays}/${week.days}`
       : `饮食 ${week.foodDays}/${week.days} · 记全 ${week.completeFood}/${week.days} · 缺口 ${week.balanceDays}/${week.days} · 称重 ${week.weightDays}/${week.days}`,
   }));
   const selectedWeek = points.some((point) => point.day === selected) ? selected :
-    data.weeks.findLast((week) => week.deficit !== null || week.kg !== null)?.start;
+    weeks.findLast((week) => week.deficit !== null || week.kg !== null)?.start;
   return <section className="card padded analytics-card">
     <CardHead title={en ? "Energy balance & weight" : "热量缺口与体重"} icon="chart"/>
     <AnalyticsSelect value={range} onChange={setRange} label={en ? "Period" : "范围"} options={[
@@ -43,13 +45,13 @@ export function ProgressAnalytics({ rows, profile, today, steps }: { rows: Row[]
         series={[{ label: en ? "Deficit" : "缺口", color: "var(--blue)" },
           { label: en ? "Surplus" : "盈余", color: "var(--orange)" }]}
         points={points.map((point, i) => {
-          const value = data.weeks[i].deficit;
+          const value = weeks[i].deficit;
           return { ...point, valueLabel: balanceAmount(value, t), values: [value != null && value >= 0 ? -value : null, value != null && value < 0 ? -value : null] };
         })}/>
     </div>
     <div className="analytics-group"><h3>{weightLabel} · kg</h3>
       <AnalyticsPlot unit="kg" label={weightLabel} showLegend={false} selectedDay={selectedWeek} onSelectDay={setSelected}
-        series={[{ label: weightLabel, color: "var(--blue)" }]} points={points.map((point, i) => ({ ...point, values: [data.weeks[i].kg] }))}/>
+        series={[{ label: weightLabel, color: "var(--blue)" }]} points={points.map((point, i) => ({ ...point, values: [weeks[i].kg] }))}/>
     </div>
     <p className="fine">{data.matchedWeeks < 2
       ? en ? "Too few weeks have both sufficient weigh-ins and estimable energy balance for a meaningful comparison." : "同时具备足够称重和可估算缺口的周数不足，暂不判断两者是否一致。"

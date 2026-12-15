@@ -1,4 +1,5 @@
 import {useState,useMemo} from 'react'
+import { weightJumps } from '../../lib/weight-jumps'
 import {I,Head,Stat,Rail,Tag,useApp,Legend,tint,Tabs} from './ui'
 import {useLanguage} from '../language'
 import type {Result} from './analysis'
@@ -109,7 +110,7 @@ function MacroList({overview=false}:{overview?:boolean}){
       {carb&&!overview?<small>{goal==null?(en?'Budget pending':'预算待估'):
         (s.targetSaved?(en?'Saved reference ':'当日记录参考约 '):(en?'Activity-based estimate ':'随活动调整 · 参考约 '))+num(goal)+' g'}</small>:
         <Rail color={m} value={v??0} max={goal??v??1}/>}
-      {m==='protein'&&<small>{en?'7-day avg.':'近 7 日日均'} {num(protein?.grams,1)}{overview&&protein?' / '+num(protein.target,1):''} g · {protein?.covered===7?status:overview?coverage+' · '+status:coverage}</small>}
+      {m==='protein'&&<small>{en?'7-day avg.':'近 7 日日均'} {num(protein?.grams,1)} g{overview&&protein?(en?' (avg. target then '+num(protein.target,1)+' g)':'（当时目标均值 '+num(protein.target,1)+' g）'):''} · {protein?.covered===7?status:overview?coverage+' · '+status:coverage}</small>}
     </button>})}</div>
 }
 
@@ -119,15 +120,7 @@ export function Weight({large=false}:{large?:boolean}){
   const current=weight?(weight.day===day?(en?'Weigh-in':'当日称重'):(en?'Last weigh-in ':'最近称重 ')+md(weight.day)):(en?'No weigh-in':'未称重')
   const days=en?' days':' 天'
   const [range,set]=useState(30)
-  // A jump of 2 kg or more within three days is more likely a scale or entry error than real change.
-  const jumps=new Map<string,number>()
-  let previous:{day:string;kg:number}|undefined
-  for(const d of daysTo(day,range)){
-    const kg=values.get(d)
-    if(kg==null)continue
-    if(previous&&(Date.parse(d)-Date.parse(previous.day))/864e5<=3&&Math.abs(kg-previous.kg)>=2)jumps.set(d,kg-previous.kg)
-    previous={day:d,kg}
-  }
+  const jumps=weightJumps(daysTo(day,range).flatMap(d=>{const kg=values.get(d);return kg==null?[]:[{day:d,kg}]}))
   const data=daysTo(day,range).map(d=>({day:d,value:values.get(d)??null,marker:jumps.has(d)}))
   const jump=[...jumps].at(-1)
   const fortnight=daysTo(day,14).map(d=>values.get(d)??null)
@@ -137,7 +130,7 @@ export function Weight({large=false}:{large?:boolean}){
       <button className="bigNumber" onClick={()=>open({type:'weight'})}>{num(weight?.kg,1)} <small>kg</small></button>
       {trend.kgPerWeek!=null&&trend.confidence==='supported'?<span className="trend" title={(en?'Last ':'最近 ')+trend.windowDays+days}>{weightTrendLabel(trend.kgPerWeek,language)}</span>:<small>{trend.confidence==='limited'?(en?'High variation':'波动较大'):(en?'Too few weigh-ins':'趋势样本不足')}</small>}
     </div>
-    <small className="caption">{current} · {trend.windowDays}{en?'-day trend':' 天趋势'} · {trend.count}{en?(trend.count===1?' entry':' entries'):' 次记录'}</small>
+    <small className="caption">{current} · {en?trend.count+(trend.count===1?' weigh-in':' weigh-ins')+' in '+trend.windowDays+' days':'近 '+trend.windowDays+' 天 '+trend.count+' 次记录'}</small>
     {jump&&<small className="caption weightJump">{en
       ?md(jump[0])+' is '+num(Math.abs(jump[1]),1)+' kg '+(jump[1]>0?'above':'below')+' the previous weigh-in. Check that it was entered correctly.'
       :md(jump[0])+' 比前一次称重'+(jump[1]>0?'多':'少')+' '+num(Math.abs(jump[1]),1)+' kg，请核对是否记错。'}</small>}

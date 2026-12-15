@@ -274,7 +274,9 @@
 .db2 .trainingTile .trainName{overflow-wrap:anywhere}
 .journal-review{margin-top:var(--gap)}
 /* Calendar: in range blue, deficit below range orange, deficit above range purple. */
-.calendar-day.balance-below{color:var(--orange);background:color-mix(in srgb,var(--orange) 11%,var(--card))}
+.calendar-day.balance-in-range{color:var(--accent-text);background:color-mix(in srgb,var(--accent) 17%,var(--card))}
+.calendar-day.balance-below{color:color-mix(in srgb,var(--accent-text) 60%,var(--soft));background:var(--card)}
+.calendar-day.balance-surplus{color:var(--orange);background:color-mix(in srgb,var(--orange) 11%,var(--card))}
 .calendar-day.balance-above{color:var(--purple);background:color-mix(in srgb,var(--purple) 11%,var(--card))}
 .db2 .weight .weightJump{margin:-6px 0 10px;color:var(--orange)}
 .journal-review>summary{padding:12px 4px;color:var(--deepblue);font-size:15px;cursor:pointer}
@@ -300,3 +302,13 @@
 .db2 .primary{padding:0 9px}
 }
 @media(max-width:365px){.db2 .demo{display:none}.db2 .tools .primary svg{display:none}.db2 .heading h1{font-size:18px}}
+
+.calendar-color-key{display:flex;flex-wrap:wrap;gap:.35rem 1rem;align-items:center}
+.calendar-color-key span{display:inline-flex;align-items:center;gap:.35rem}
+.calendar-key{width:.75rem;height:.75rem;border-radius:3px;border:1px solid var(--line)}
+.calendar-key[data-tone="balance-in-range"]{background:color-mix(in srgb,var(--accent) 30%,var(--card))}
+.calendar-key[data-tone="balance-below"]{background:var(--card)}
+.calendar-key[data-tone="balance-above"]{background:color-mix(in srgb,var(--purple) 18%,var(--card))}
+.calendar-key[data-tone="balance-surplus"]{background:color-mix(in srgb,var(--orange) 18%,var(--card))}
+.weight-jump-tag{margin-left:.5rem;padding:0 .4rem;border-radius:999px;font-size:.72rem;color:var(--orange);background:color-mix(in srgb,var(--orange) 12%,var(--card))}
+.weight-plot-jump{color:var(--orange);margin:.25rem 0 0}

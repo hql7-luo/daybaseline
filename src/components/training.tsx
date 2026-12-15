@@ -308,7 +308,7 @@ export function WorkoutModal({ today, date, initial, plan, presets, draftKey, hi
           <option value="main">{copy("主要力量训练", "Main strength session")}</option>
         </select>
         <small className="fine" id="strength-role-help">{copy(
-          "按每个肌群的时长和工作组判断。手动选主练时，请只勾选主练肌群。正式加练请在备注开头写「轮转加项」。",
+          "按每个肌群的时长和工作组判断。手动选主练时，请只勾选主练肌群。正式加练请在备注开头写「正式加练」。",
           "Time and working sets count per group. For manual main sessions, select only the primary muscles. Start notes with “Rotation extra” for a dedicated extra.")}</small>
       </Field>}
       <WorkoutMeasurementFields kind={kind} draft={measurements} change={changeMeasurements} error={measurementError}/>

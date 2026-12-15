@@ -221,6 +221,7 @@ export function SleepPage({ view, day, today, select, rows, profile, steps, wind
   const daily = view.reports.find(({ kind, day: reportDay }) => kind === "daily" && reportDay === day);
   const weekly = view.reports.find(({ kind, day: reportDay }) => kind === "weekly" && reportDay <= day);
   const sampleWeek = sleepTrend(view.nights, day, 7);
+  const weeklyWeek = sleepTrend(view.nights, weekly?.day ?? day, 7);
   const sampleMonth = sleepTrend(view.nights, day, 30);
   const readFailed = view.status === "error";
   const showMetrics = view.status === "ready" || view.status === "demo" || trend.count > 0;
@@ -264,7 +265,7 @@ export function SleepPage({ view, day, today, select, rows, profile, steps, wind
       <dl className="sleep-metrics">
         <div><dt>{en ? "Average imported night" : "来源夜间记录平均"}</dt><dd>{trend.average !== null ? sleepDuration(trend.average, en) : "—"}</dd></div>
         <div><dt>{en ? "Nights recorded" : "已记录晚数"}</dt><dd>{showMetrics ? `${trend.count}/${windowDays}` : "—"}</dd></div>
-        <div><dt>{en ? "Typical sleep / wake" : "常见入睡 / 起床"}</dt><dd>{trend.bedtime && trend.wake ? `${trend.bedtime.typical} / ${trend.wake.typical}` : "—"}</dd></div>
+        <div><dt>{en ? "Typical sleep / wake" : "常见入睡 / 起床"}</dt><dd>{trend.bedtime && trend.wake ? `${trend.bedtime.median} / ${trend.wake.median}` : "—"}</dd></div>
         <div><dt>{en ? "Wake-time range" : "起床时间波动"}</dt><dd>{trend.wake && trend.count > 1 ? sleepDuration(trend.wake.spread, en) : "—"}</dd></div>
       </dl>
       <SleepTrendPlot slots={trend.slots} day={day} today={today} goal={profile.sleepGoalMinutes} gap={gap} select={select}/>
@@ -272,21 +273,24 @@ export function SleepPage({ view, day, today, select, rows, profile, steps, wind
       <p className="sleep-caption" role={readFailed ? "status" : undefined}>{chartNote}</p>
     </section>
     <SleepAnalytics nights={view.nights} day={day}/>
-    <HealthAdvice steps={steps} view={view} rows={rows} profile={profile} day={day} today={today} showMuse={false} hideSleep/>
     {view.sync && <SleepSyncStatus sync={view.sync} today={today}/>}
     {daily && <section className="card padded sleep-report">
       <CardHead title={en ? "Muse nightly analysis" : "Muse 当晚分析"} icon="sparkle"/>
-      <p>{daily.summary}</p>
-      <strong>{daily.advice}</strong>
+      <p>{museText(daily.summary)}</p>
+      <strong>{museText(daily.advice)}</strong>
     </section>}
     {(weekly || view.status === "demo") && <section className="card padded sleep-report">
       <CardHead title={en ? "Muse weekly report" : "Muse 睡眠周报"} icon="sparkle"/>
       {weekly ? <>
         <p className="sleep-caption">{dateTitle(weekly.day, language)}{weekly.coverage_days === null ? "" :
-          (en ? ` · ${weekly.coverage_days}/7 nights` : ` · ${weekly.coverage_days}/7 晚`)}</p>
-        <p>{weekly.summary}</p>
-        {weekly.trend_30 && <p>{weekly.trend_30}</p>}
-        <strong>{weekly.advice}</strong>
+          (en ? ` · Muse counted ${weekly.coverage_days}/7 nights` : ` · Muse 统计 ${weekly.coverage_days}/7 晚`)}
+          {en ? ` · Site records ${weeklyWeek.count}/7` : ` · 网站记录 ${weeklyWeek.count}/7 晚`}</p>
+        <p>{museText(weekly.summary)}</p>
+        {weekly.trend_30 && <p>{museText(weekly.trend_30)}</p>}
+        <strong>{museText(weekly.advice)}</strong>
+        {weekly.coverage_days !== null && weekly.coverage_days !== weeklyWeek.count && <p className="sleep-caption">
+          {en ? "Muse writes this report from the nights it read at the time, so its counts can differ from the site records."
+            : "周报文字由 Muse 按当时读到的夜晚生成，晚数可能和网站记录不同。"}</p>}
       </> : <>
         <p>{en ? `Sample report · ${sampleWeek.count}/7 nights recorded` : `示例周报 · 记录 ${sampleWeek.count}/7 晚`}</p>
         {sampleMonth.average !== null && <p>{en ? "30-day average" : "30 天平均睡眠"} · {sleepDuration(sampleMonth.average, en)}</p>}
@@ -298,4 +302,9 @@ export function SleepPage({ view, day, today, select, rows, profile, steps, wind
     </p>}
     <p className="sleep-caption">{en ? "Wearable estimates and suggestions are for routine tracking." : "穿戴设备的估算和建议仅用于日常作息参考。"}</p>
   </div>;
+}
+
+// Muse writes "0 小时 40 分" for short spans; show them the way the rest of the site does.
+function museText(text: string) {
+  return text.replace(/(^|[^\d])0 ?小时 ?(\d+ ?分)/g, "$1$2").replace(/(^|[^\d])0h ?(\d+ ?m)/g, "$1$2");
 }

@@ -174,7 +174,7 @@ function SleepEvidence({ summary, status, en }: { summary: HealthSummary; status
   const daily = window === 1;
   const duration = (minutes: number | null) => minutes === null ? "—" : sleepDuration(Math.round(minutes), en);
   const coverage = (count: number) => en ? `${count}/${window} nights` : `${count}/${window} 晚`;
-  const timing = (value: typeof sleep.wake) => value ? value.typical : "—";
+  const timing = (value: typeof sleep.wake) => value ? value.median : "—";
   const stages = [
     { key: "core", label: en ? "Core" : "核心" }, { key: "deep", label: en ? "Deep" : "深睡" },
     { key: "rem", label: "REM" }, { key: "awake", label: en ? "Awake" : "清醒" },

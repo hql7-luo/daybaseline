@@ -19,7 +19,7 @@ function useCycleLabels() {
   const { language, t } = useLanguage();
   const en = language === "en";
   const copy = (zh: string, english: string) => en ? english : zh;
-  const label = (slot: TrainingCycleSlot, custom?: string) => slot === "extra" ? custom || copy("加项", "Extra") : t(MUSCLE_LABELS[slot]);
+  const label = (slot: TrainingCycleSlot, custom?: string) => slot === "extra" ? custom || copy("加练", "Extra") : t(MUSCLE_LABELS[slot]);
   const muscles = (values: TrainingCycle["extraMuscles"], separator = en ? ", " : "、") =>
     values.map((muscle) => t(MUSCLE_LABELS[muscle])).join(separator);
   return { en, copy, label, muscles };
@@ -72,12 +72,12 @@ function CycleOrderDialog({ cycle, onSave, close }: { cycle: TrainingCycle; onSa
           </div>
         </li>)}
       </ol>
-      <Field label={copy("加项名称（选填）", "Extra name (optional)")}>
+      <Field label={copy("加练名称（选填）", "Extra name (optional)")}>
         <input value={extraLabel} maxLength={48} onChange={(event) => setExtraLabel(event.target.value)}
           placeholder={copy("例如手臂与核心", "For example, arms and core")}/>
       </Field>
       <fieldset className="cycle-editor-muscles">
-        <legend className="field">{copy("算作加项的肌群", "Muscles that count as extra work")}</legend>
+        <legend className="field">{copy("算作加练的肌群", "Muscles that count as extra work")}</legend>
         <div className="cycle-muscle-options">
           {MUSCLES.map((muscle) => <label className="checkbox" key={muscle}>
             <input type="checkbox" checked={extraMuscles.includes(muscle)} onChange={(event) => {
@@ -88,7 +88,7 @@ function CycleOrderDialog({ cycle, onSave, close }: { cycle: TrainingCycle; onSa
         </div>
         {!extraMuscles.length && <p className="fine">{copy("请选择至少一个肌群。", "Choose at least one muscle group.")}</p>}
         {extraMuscles.some((muscle) => muscle !== "arms" && muscle !== "core") && <p className="fine">
-          {copy("与主项重叠的肌群会先计入主项。轮到加项时可单独练这组肌群。",
+          {copy("与主项重叠的肌群会先计入主项。轮到加练时可单独练这组肌群。",
             "A muscle shared with a main slot counts toward that slot first. Train it on its own when the extra is due.")}
         </p>}
       </fieldset>

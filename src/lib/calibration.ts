@@ -20,7 +20,8 @@ export function calibrateTdee(rows: Row[], profile: Profile, today: string, days
   const calendar = calendarStats(selected, profile, start, end, today, undefined, steps);
   // Preserve the calibration evidence standard. Smart days are available for review only.
   const complete = calendar.days.filter(({ foodCompletion }) => foodCompletion === "manual");
-  const smartFoodDays = calendar.days.filter(({ foodCompletion }) => foodCompletion === "smart").length;
+  const smartDays = calendar.days.filter(({ foodCompletion }) => foodCompletion === "smart").map(({ day }) => day);
+  const smartFoodDays = smartDays.length;
   const weights = datedWeighIns(selected).filter(({ day }) => day >= start && day <= end);
   const requiredFoodDays = Math.ceil(days * 0.8);
   const requiredWeightDays = days === 14 ? 6 : 10;
@@ -52,7 +53,7 @@ export function calibrateTdee(rows: Row[], profile: Profile, today: string, days
   const walkingAdjustment = completeStepDays === days && unseparatedStepDays === 0 ? Math.round(average(
     calendar.days.map(({ energy }) => energy!.walkingEstimate.kcal!))) : undefined;
 
-  const result = { days, start, end, completeFoodDays: complete.length, smartFoodDays, requiredFoodDays, averageIntake, uncertainFoodDays, intakeRangeOffsets,
+  const result = { days, start, end, completeFoodDays: complete.length, smartFoodDays, smartDays, requiredFoodDays, averageIntake, uncertainFoodDays, intakeRangeOffsets,
     weightDays: weights.length, requiredWeightDays, weightChangeKgPerWeek, weightTrend, averageTraining, missingTrainingDays, completeStepDays, unseparatedStepDays, walkingAdjustment,
     foodRepresentative: foodRepresentative && hasWeekendCoverage, anomaly,
     estimatedTdee: null as number | null, suggestion: null as { tdee: number; baseline: number; walkingAdjustment?: number } | null,

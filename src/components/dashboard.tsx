@@ -201,7 +201,7 @@ export function WorkoutList({ rows, onEdit, onDelete, showDetails = false, showS
       {details.length > 0 && <div className="workout-set-summary">
         {details.map((move, index) => <div key={move.exerciseId + ":" + index}>
           <strong>{t(move.name)}</strong>
-          <small>{[loadNames[move.mode][language === "en" ? 1 : 0], t(move.variant)].filter(Boolean).join(" · ")}</small>
+          <small>{[move.mode === "unknown" ? "" : loadNames[move.mode][language === "en" ? 1 : 0], t(move.variant)].filter(Boolean).join(" · ")}</small>
           <ul aria-label={language === "en" ? "Recorded sets" : "已记录的组"}>
             {move.sets.map((set, setIndex) => <li key={setIndex}>
               {set.warmup && <span className="fine">{language === "en" ? "Warm-up" : "热身"} · </span>}

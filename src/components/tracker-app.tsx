@@ -378,6 +378,25 @@ function Tracker() {
     }
   }
 
+  // Turn the smart-confirmed days the person reviewed into manual completions in one save, with one undo.
+  async function confirmSmartDays(days: string[]) {
+    const stats = new Map(calendarStats(store.rows, profile, days[0], days.at(-1)!, today, undefined, steps).days.map((entry) => [entry.day, entry]));
+    const previous: Change[] = [];
+    const changes: Change[] = [];
+    for (const day of days) {
+      const entry = stats.get(day);
+      if (!entry || entry.foodCompletion !== "smart" || entry.kcal === null || entry.uncomputedFood > 0 || entry.foodMarked) continue;
+      const before = recordsOf(store.rows, "food_day").find(({ id }) => id === day);
+      const target = entry.nutritionTarget && Object.values(entry.nutritionTarget).every((value) => value <= 8000) ? entry.nutritionTarget : null;
+      previous.push(before ?? { kind: "food_day", id: day, payload: null });
+      const dayFoods = foods.filter(({ payload }) => payload.day === day);
+      changes.push({ kind: "food_day", id: day, payload: { day, target, complete: true }, sample: !session && dayFoods.length > 0 && dayFoods.every(({ sample }) => sample) });
+    }
+    if (!changes.length) throw new Error(language === "en" ? "These days changed. Review them again." : "这些日期已有变化，请重新查看。");
+    await saveRecords(changes);
+    notify(language === "en" ? `${changes.length} days marked complete.` : `已把 ${changes.length} 天标为手动记全。`, previous);
+  }
+
   // Confirm the displayed estimate against the latest records before saving a new baseline.
   async function saveCalibration(proposal: CalibrationResult) {
     const selected = proposal.suggestion;
@@ -556,7 +575,8 @@ function Tracker() {
           <RecoveryReview steps={steps} rows={store.rows} profile={profile} today={today} auth={auth} examples={useExampleHistory}/>
         </div>}
         {page === "progress" && <div className="dashboard-column"><ProgressPage steps={steps} today={today} rows={weights} records={store.rows} profile={profile} sleep={sleep} add={addWeight}
-          edit={editWeight} remove={remove} confirm={acknowledgeReview} confirmCalibration={saveCalibration} restoreCalibration={restoreCalibration}/>
+          edit={editWeight} remove={remove} confirm={acknowledgeReview} confirmCalibration={saveCalibration} restoreCalibration={restoreCalibration}
+          confirmSmartDays={confirmSmartDays}/>
           <ProgressAnalytics steps={steps} rows={store.rows} profile={profile} today={today}/>
           <MonthlyReview rows={store.rows} profile={profile} today={today} auth={auth} examples={useExampleHistory} stepHistory={stepHistory}/>
           <BodyMetrics items={profile.bodyMeasurements} today={today} demo={DEMO_EDITION && hasSamples} save={saveBodyMeasurement}/>

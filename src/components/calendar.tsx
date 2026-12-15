@@ -31,16 +31,26 @@ const calendarCopy = {
   zh: {
     partial: "未确认", complete: "记全", review: "待核对",
     legend: "历史日期显示估算差值（kcal）。* 表示饮食或训练资料可能未齐。今天显示已记摄入。",
+    colors: ["缺口在目标区间内", "缺口偏小", "缺口偏大", "盈余"],
     loggedGoals: "有摄入日的预算", estimatedBurn: "估算日消耗合计", totalBalance: "累计估算热量差",
     currentGoals: "未保存的历史目标按当前设置计算。",
   },
   en: {
     partial: "Unconfirmed", complete: "Complete", review: "Review",
     legend: "Past days show estimated balances (kcal). * indicates possible gaps in food or workout logs. Today shows logged intake.",
+    colors: ["Deficit in goal range", "Small deficit", "Large deficit", "Surplus"],
     loggedGoals: "Goals on logged days", estimatedBurn: "Burn on estimated days", totalBalance: "Total est. calorie balance",
     currentGoals: "Historical goals without a saved value use current settings.",
   },
 };
+// Color key for the calorie calendar, so each cell tone has a visible meaning.
+function BalanceColorKey({ language }: { language: Language }) {
+  const tones = ["balance-in-range", "balance-below", "balance-above", "balance-surplus"];
+  return <p className="fine calendar-color-key">
+    {calendarCopy[language].colors.map((label, index) => <span key={label}><i className="calendar-key" data-tone={tones[index]}/>{label}</span>)}
+  </p>;
+}
+
 const modes = ["calories", "training", "sleep", "weight", "steps"] as const;
 type CalendarMetric = typeof modes[number];
 type CalendarDestination = "food" | "training" | "sleep" | "progress";
@@ -58,7 +68,7 @@ const healthCopy = {
 };
 
 type CalendarProps = { rows: Row[]; profile: Profile; today: string; addFood: (day: string) => void };
-export type CalendarCell = { day: string; label: string; value?: string; caption?: string; trainingTags?: TrainingTag[]; foodSummary?: string; partial?: boolean; flexible?: FlexibleMealSource; flexibleTitle?: string; event?: HealthEvent["category"]; tone?: "balance-in-range" | "balance-below" | "balance-above" | "balance-neutral" | "recorded" | "training" | "sleep" | "weight" | "steps" | "missing" };
+export type CalendarCell = { day: string; label: string; value?: string; caption?: string; trainingTags?: TrainingTag[]; foodSummary?: string; partial?: boolean; flexible?: FlexibleMealSource; flexibleTitle?: string; event?: HealthEvent["category"]; tone?: "balance-in-range" | "balance-below" | "balance-above" | "balance-surplus" | "balance-neutral" | "recorded" | "training" | "sleep" | "weight" | "steps" | "missing" };
 
 // Period totals label the dates used for each estimate.
 function EnergyFigures({ intake, target, expenditure, shortfall }: {
@@ -116,7 +126,8 @@ function balanceCell(stats: CalendarDayStats, today: string, language: Language,
     : status === "below" ? (language === "en" ? "Below goal range" : "低于目标区间")
     : status === "above" ? (language === "en" ? "Above goal range" : "高于目标区间") : "";
   return { day, label: rangeLabel ? `${label} · ${rangeLabel}` : label, value, caption: t(kind) + (shortfall === null ? "*" : ""),
-    tone: status === "met" ? "balance-in-range" : status === "below" ? "balance-below" : status === "above" ? "balance-above" : "balance-neutral" };
+    tone: status === "met" ? "balance-in-range" : status === "above" ? "balance-above"
+      : status === "below" ? (estimate < 0 && kind === "盈余" ? "balance-surplus" : "balance-below") : "balance-neutral" };
 }
 
 export function CalendarGrid({ days, selected, today, monthLabel, select, food = false }: {
@@ -228,7 +239,7 @@ export function MonthDatePicker({ rows, profile, today, selected, mode, select, 
   }, [mode, rows, profile, start, end, today, language, t, steps]);
   return <Modal title={t("选择日期")} close={close}>
     <PeriodHeading label={label} canAdvance={end < today} insideDialog move={(amount) => setMonth(shiftMonth(start, amount))}/>
-    {mode === "balance" && <p className="fine">{calendarCopy[language].legend}</p>}
+    {mode === "balance" && <><p className="fine">{calendarCopy[language].legend}</p><BalanceColorKey language={language}/></>}
     <CalendarGrid days={days} selected={selected} today={today} select={select}/>
   </Modal>;
 }
@@ -352,7 +363,7 @@ export function CalendarPage({ rows, profile, today, now, auth, examples, stepHi
       <BalanceAverages rows={rows} profile={profile} day={selected} today={today} steps={stepsByDay}/></>}
     </section>
     <section className="card padded" aria-label={copy.title}>
-      {metric === "calories" ? <p className="fine">{calendarCopy[language].legend}</p> :
+      {metric === "calories" ? <><p className="fine">{calendarCopy[language].legend}</p><BalanceColorKey language={language}/></> :
         metric === "steps" && steps.status !== "ready" ? <p className="fine" role="status">{stepStatus}</p> :
         metric === "sleep" && sleep.status !== "ready" ? <p className="fine" role="status">{copy[sleep.status]}</p> :
           <p className="fine">{metric === "weight" ? "kg · " : ""}— {copy.empty}
@@ -406,7 +417,8 @@ function CalendarBalanceTrend({ days, today, selected, tags, open }: {
     <CardHead title={title} icon="chart"/>
     {points.some((point) => point.values[0] !== null) ? <>
     <AnalyticsPlot points={points} series={[{ label: title, color: "var(--muted)" }]} label={title} unit="kcal" zero showEmptyAxis
-      calendar selectedDay={selected} onOpenDay={open} showLegend={false}/>
+      calendar selectedDay={selected} onOpenDay={open} showLegend={false} magnitude
+      signWords={en ? { negative: "Deficit", positive: "Surplus" } : { negative: "缺口", positive: "盈余" }}/>
     <p className="fine flexible-legend">
       <i className="balance-key" data-goal="met"/>{en ? "In goal range" : "目标区间内"}
       <i className="balance-key" data-goal="neutral"/>{en ? "Outside goal range or provisional" : "区间外或暂估"}

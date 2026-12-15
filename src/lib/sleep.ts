@@ -69,6 +69,17 @@ export function sleepStamp(timestamp: string) {
   return localStamp.format(new Date(timestamp));
 }
 
+const shortParts = new Intl.DateTimeFormat("en-US", {
+  timeZone: TZ, month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
+// Short sync time in Pacific time: "12月14日 10:57" or "Dec 14, 10:57". The day is the local date.
+export function sleepShortStamp(timestamp: string, english: boolean) {
+  const parts = Object.fromEntries(shortParts.formatToParts(new Date(timestamp)).map(({ type, value }) => [type, value]));
+  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  return english ? `${months[Number(parts.month) - 1]} ${parts.day}, ${parts.hour}:${parts.minute}` : `${parts.month}月${parts.day}日 ${parts.hour}:${parts.minute}`;
+}
+
 export function sleepDuration(minutes: number, english: boolean) {
   const hours = Math.floor(minutes / 60);
   const remainder = minutes % 60;

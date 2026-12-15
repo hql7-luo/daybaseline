@@ -315,6 +315,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "需要连续两周都有可比趋势，每 7 天至少 3 次，覆盖至少 4 个日历日。": "Two comparable weeks are needed. Each seven-day window needs at least three weigh-ins across at least four calendar days.",
   "下次评估": "Next review",
   "称重记录": "Weigh-Ins",
+  "请核对": "Check entry",
   "编辑 {0} 体重": "Edit weight for {0}",
   "删除 {0} 体重": "Delete weight for {0}",
   "还没有称重记录。": "No weigh-ins yet.",
