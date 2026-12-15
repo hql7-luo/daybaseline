@@ -16,6 +16,7 @@ import {dailyDeficitStatus} from '../../lib/energy'
 import {basketballSummary} from '../../lib/basketball-summary'
 import {reviewBalance} from '../../lib/balance-review'
 import {reviewLabel} from './review-label'
+import {Anterior} from './anterior'
 import {Posterior} from './posterior'
 
 const goalEnglish:Record<string,string>={met:'On target',above:'Above',below:'Below',provisional:'Estimate',insufficient:'Too little data'}
@@ -178,25 +179,16 @@ export function StepBars({height=83,goal}:{height?:number;goal?:number}){
   })}/>
 }
 
-// The silhouette shows all logged muscles. Mirrored paths are illustrations, never intensity estimates.
-export function MuscleMap({groups,primary}:{groups:Muscle[];primary:ReadonlySet<Muscle>}){
-  if(groups.includes('back'))return <Posterior groups={groups} primary={primary}/>
-  const active=(key:Muscle)=>groups.includes(key)?'var(--teal)':'var(--anatomy)'
-  return <svg aria-hidden className="bodyMap" viewBox="0 0 122 170" fill="var(--anatomy)" stroke="var(--card)" strokeWidth="1.3" strokeLinejoin="round">
-    <path d="M61 2c-7 0-11 5-10 12 1 6 4 13 10 14 6-1 9-8 10-14 1-7-3-12-10-12Z"/>
-    {[false,true].map(b=><g key={String(b)} transform={b?'translate(122 0) scale(-1 1)':''}>
-      <path d="M55 24q-2 9-18 12l14 6 10 11V28Z"/>
-      <path fill={active('shoulders')} d="M37 35Q23 35 21 55l11-4 10-13Z"/>
-      <path fill={active('arms')} d="m21 56 11-5q-1 16-13 25l-6 1Z"/>
-      <path d="m13 77 7-1q-1 9-12 24l-4-2Z M4 98l-3 8 2 7 6-8-1-5Z"/>
-      <path fill={active('chest')} d="M42 38l-9 14q6 12 26 7l1-9-9-8Z"/>
-      <path d="m35 58 7 29 8 5-2-29Z"/>
-      {[0,1,2,3].map(i=><rect key={i} x={49} y={61+i*8} width={11} height={8} rx={2.7} fill={active('core')}/>)}
-      <path d="M42 88q-5 8-5 17 10 10 23 1v-9Z" fill={active('legs')}/>
-      <path d="M37 105q-1 18 6 30l9 2q7-14 8-30-12 8-23-2Z" fill={active('legs')}/>
-      <path d="M43 136q-6 7 2 23l-3 7h10l-1-9q4-12 1-19Z" fill={active('legs')}/>
-    </g>)}
-  </svg>
+// Front and back side by side, so back and hamstring days show too. Tones mark main and support roles, never intensity.
+export function MuscleMap({groups,primary,en}:{groups:Muscle[];primary:ReadonlySet<Muscle>;en:boolean}){
+  // Sessions without a marked main muscle show every logged muscle as main.
+  const main=primary.size?primary:new Set(groups)
+  return <figure className="trainingFigure">
+    <div className="bodyPair">
+      <div><Anterior groups={groups} primary={main}/><span>{en?'Front':'正面'}</span></div>
+      <div><Posterior groups={groups} primary={main}/><span>{en?'Back':'背面'}</span></div>
+    </div>
+  </figure>
 }
 export function SummaryTiles(){
   const r=useApp(),{steps,day,go,quality,training,minutes,sessions,score,open}=r
@@ -206,6 +198,8 @@ export function SummaryTiles(){
   const primary=new Set(sessions.flatMap(s=>s.mainMuscles??[]))
   const ball=basketballSummary(sessions,day)
   const activity=new Set<string>()
+  // Main and support labels carry the same swatch as the muscle map, so the map needs no separate legend.
+  const tone=new Map<string,'toneMain'|'toneSupport'>()
   const mixed=primary.size>0 && primary.size<groups.length
   for(const {row:{payload:w}} of sessions){
     if(w.kind!=='strength'){
@@ -218,7 +212,10 @@ export function SummaryTiles(){
     if(!muscles.length)activity.add(en?'Muscles unspecified':'未注明部位')
     for(const main of [true,false]){
       const label=muscles.filter(m=>primary.has(m)===main).map(m=>t(MUSCLE_LABELS[m])).join(en?' + ':'＋')
-      if(label)activity.add(!mixed?label:(main?(en?'Main ':'主练'):(en?'Accessory ':'辅助'))+label)
+      if(!label)continue
+      const text=!mixed?label:(main?(en?'Main ':'主练'):(en?'Accessory ':'辅助'))+label
+      activity.add(text)
+      if(mixed)tone.set(text,main?'toneMain':'toneSupport')
     }
   }
   const strength=training.extraCompleted?(en?'Extra':'加练'):training.lightPractice?(en?'Light':'轻练'):(en?'Strength':'力量')
@@ -238,10 +235,10 @@ export function SummaryTiles(){
       <div className="trainingSummary">
         <div><strong className="measure">{minutes||'—'}<small> {en?'min':'分钟'}</small></strong>
         <div className="trainName">{summary.length?summary.map((label,i)=>
-          <span className="activityLabel" key={i}>{i>0&&<span className="activityDivider"> · </span>}{label}</span>
+          <span className="activityLabel" key={i}>{i>0&&<span className="activityDivider"> · </span>}{tone.has(label)&&<i className={'toneDot '+tone.get(label)} aria-hidden="true"/>}{label}</span>
         ):(en?'No workout logged':'暂无记录')}</div>
         <small>{sessions.length?num(r.stats.energy?.training)+(en?' kcal · net burn':' kcal · 额外消耗'):(en?'Rest days appear in your week':'休息日也计入周历')}</small></div>
-        {groups.length?<figure className="trainingFigure"><MuscleMap groups={groups} primary={primary}/><figcaption>{groups.includes('back')?(en?'Back':'背面'):(en?'Front':'正面')}</figcaption></figure>:<span className="place"><I name={training.completed.basketball?'ball':'training'} size={62}/></span>}
+        {groups.length?<MuscleMap groups={groups} primary={primary} en={en}/>:<span className="place"><I name={training.completed.basketball?'ball':'training'} size={62}/></span>}
       </div>
       <button className="nextLift" onClick={()=>go('training')}>{en?'Next strength session':'下一次力量训练'}<b>{next}</b><I name="next" size={15}/></button>
     </section>

@@ -229,13 +229,19 @@
 .db2 .trainName .activityLabel{position:relative;max-width:100%;text-wrap:balance}
 .db2 .trainName .activityDivider{position:absolute;right:100%;width:.94em;text-align:center}
 .db2 .trainingFigure figcaption{font-size:12px;color:var(--sub);line-height:17px;font-weight:500}
+.db2 .trainingFigure{width:47%}
+.db2 .bodyPair{display:flex;gap:4px;justify-content:center;width:100%}
+.db2 .bodyPair>div{flex:1;min-width:0;display:grid;justify-items:center;gap:1px}
+.db2 .bodyPair>div>span{font-size:12px;color:var(--sub);line-height:17px;font-weight:500}
+.db2 .toneDot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:1px}
+.db2 .toneDot.toneMain{background:var(--teal)}.db2 .toneDot.toneSupport{background:color-mix(in srgb,var(--teal) 52%,var(--anatomy))}
 .db2 .overviewAdvice>.insight{background:var(--panel);border-radius:15px;padding:14px 16px}
 .db2 .overviewAdvice>.insight+.insight{border:0;margin-top:12px}
 .db2 .overviewAdvice>.insight.sleepAdvice{background:color-mix(in srgb,var(--purple) 6%,var(--card))}
 .db2 .overviewAdvice .mealPreview{margin:10px 0 7px;padding:10px 0 0;border-top:1px solid color-mix(in srgb,var(--sub) 17%,transparent);border-radius:0;background:none}
 @container (max-width:295px){
  .db2 .stackTime{font-size:11px}
- .db2 .trainingFigure{top:-8px;width:42%}
+ .db2 .trainingFigure{top:-8px;width:47%}
  .db2 .trainingFigure .bodyMap{max-height:154px}
  .db2 .trainingTile .trainingSummary{min-height:174px}
  .db2 .trainingTile .trainingSummary>div small{font-size:13px}
@@ -247,7 +253,7 @@
 }
 @media(max-width:790px){
  .db2 .trainingTile .trainingSummary{min-height:158px}
- .db2 .trainingFigure{top:-14px;right:2%;width:40%}
+ .db2 .trainingFigure{top:-14px;right:2%;width:46%}
  .db2 .trainingFigure .bodyMap{max-height:145px}
  .db2 .overviewAdvice>.insight{padding:13px}
 }
