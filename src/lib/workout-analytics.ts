@@ -13,7 +13,8 @@ export function formatWorkoutDuration(minutes: number, language: Language, compa
   const hours = Math.floor(total / 60);
   const rest = total % 60;
   if (language === "en") return hours ? `${hours}h${rest ? `${compact ? "" : " "}${rest}m` : ""}` : `${total}m`;
-  if (compact) return hours ? `${hours}时${rest ? `${rest}分` : ""}` : `${total}分`;
+  // Bar labels have little room, so compact Chinese shows hours with one decimal (1.5 小时).
+  if (compact && hours) return `${Math.round(total / 6) / 10} 小时`;
   return hours ? `${hours} 小时${rest ? ` ${rest} 分` : ""}` : `${total} 分`;
 }
 

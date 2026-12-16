@@ -248,7 +248,7 @@ export function FoodModal({ today, date, mealRows, smartFlexible, keepDay = fals
 
   // Keep date and meal adjustable when opening a saved item directly in its editor.
   const dateAndMeal = <div className="form-grid date-meal">
-    <Field label={t("日期")}><input type="date" max={today} value={day} onChange={(e) => {
+    <Field label={language === "en" || !isDay(day) ? t("日期") : `日期 · ${dateTitle(day, language)}`}><input type="date" max={today} value={day} onChange={(e) => {
       setDay(e.target.value);
       setPickedDay(true);
       setTextSuggestion((before) => ({ ...before, day: undefined }));
@@ -304,7 +304,7 @@ export function FoodModal({ today, date, mealRows, smartFlexible, keepDay = fals
             <div className="inline-actions wrap">
               {providers.ai && <label className="checkbox"><input type="checkbox" checked={preferAi}
                 onChange={(e) => setPreferAi(e.target.checked)}/> {t("在线识别")}</label>}
-              {!items.length && <Button variant="quiet" onClick={() => addManual()}>{t("手动录入")}</Button>}
+              {!items.length && <Button variant="quiet" onClick={() => addManual()}>{t("手动填写")}</Button>}
             </div>
             <div className="inline-actions">
               {micSupported && <IconButton icon="microphone" label={listening ? t("停止听写") : t("开始听写")} onClick={dictate}/>}

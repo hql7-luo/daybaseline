@@ -79,11 +79,11 @@ function LanguageSwitch() {
 }
 
 // Only the chosen day is rendered, regardless of how many dates have records.
-function FoodHistory({ today, day, stats, onFoodComplete, rows, presets, open, edit, remove, copy, deletePreset, tags, editTag, removeTag }: {
+function FoodHistory({ today, day, stats, onFoodComplete, rows, presets, open, openMeal, edit, remove, copy, deletePreset, tags, editTag, removeTag }: {
   today: string; day: string; rows: LogRow<"food">[]; presets: LogRow<"food_preset">[];
   tags: ReturnType<typeof flexibleMeals>; editTag: (meal: Meal, tag?: ReturnType<typeof flexibleMeals>[number]) => void;
   stats: CalendarDayStats; onFoodComplete: (complete: boolean) => void;
-  open: (date: string) => void; edit: (row: LogRow<"food">) => void; remove: (row: LogRow<"food">) => void;
+  open: (date: string) => void; openMeal: (meal: Meal) => void; edit: (row: LogRow<"food">) => void; remove: (row: LogRow<"food">) => void;
   copy: (meal: Meal, rows: LogRow<"food">[]) => void; deletePreset: (row: LogRow<"food_preset">) => void; removeTag: (meal: Meal) => void;
 }) {
   const { language, t } = useLanguage();
@@ -110,7 +110,7 @@ function FoodHistory({ today, day, stats, onFoodComplete, rows, presets, open, e
             </button>}
           </details>}
         </div>
-        <FoodList rows={entries} showMacros onEdit={edit} onDelete={remove} onCopy={day === today ? undefined : copy} mealActions={(meal) => {
+        <FoodList rows={entries} showMacros addMeal={openMeal} onEdit={edit} onDelete={remove} onCopy={day === today ? undefined : copy} mealActions={(meal) => {
           const tag = tags.find((entry) => entry.meal === meal);
           const en = language === "en";
           return <>
@@ -129,7 +129,7 @@ function FoodHistory({ today, day, stats, onFoodComplete, rows, presets, open, e
             </details>
           </>;
         }}/>
-      </> : <Empty title={t("这一天还没有记录。")} icon="bowl"/>}
+      </> : <Empty title={t(day === today ? "今天还没有记录。" : "这一天还没有记录。")} icon="bowl"/>}
       <Button icon="plus" onClick={() => open(day)}>{t`添加到${label}`}</Button>
     </section>
     {presets.length > 0 && <section className="card padded">
@@ -154,6 +154,9 @@ function Tracker() {
   const [quickAdd, setQuickAdd] = useState(false);
   const [page, setPage] = useState<Page>("today");
   const [recordDay, setRecordDay] = useState<string | null>(null);
+  // The page is prerendered at build time, so only show the date once the browser knows today.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const [foodView, setFoodView] = useState<"day" | "week" | "month">("day");
   const [sleepRange, setSleepRange] = useState<7 | 30 | 90>(7);
   const [theme, setTheme] = useState<Theme>("light");
@@ -167,7 +170,8 @@ function Tracker() {
   // Use the same date selection for the overview and both record pages.
   const datePickerMode = page === "today" || page === "sleep" ? "balance" : page === "food" || page === "training" ? page : null;
   const viewedDay = recordDay ?? today;
-  const sleep = useSleep(auth, today, (page === "progress" || page === "training" || page === "food") ? today : viewedDay, page === "today" || page === "sleep" || page === "progress" || page === "training" || page === "food", page === "sleep" && sleepRange === 90 ? 90 : 30);
+  const sleepEnabled = page === "today" || page === "sleep" || page === "progress" || page === "training" || page === "food";
+  const sleep = useSleep(auth, today, (page === "progress" || page === "training" || page === "food") ? today : viewedDay, sleepEnabled, page === "sleep" && sleepRange === 90 ? 90 : 30);
   const historicalOverview = page === "today" && viewedDay !== today;
   const pageTitle = historicalOverview ? t`${dateTitle(viewedDay, language).replace("星期", " 周")} 总览` : page === "sleep" && language === "en" ? "Sleep" : t(nav.find(({ id }) => id === page)!.title);
   const selectDay = (day: string) => setRecordDay(day);
@@ -342,9 +346,11 @@ function Tracker() {
   const linkedFavorites = strengthFavorites.map((row) => ({ ...row,
     payload: { ...row.payload, exerciseId: linkedExerciseId(row.payload, historyLinks) } }));
   const providers = session ? providerFlags : offline;
+  // Steps and sleep load separately; keep the badge honest until they arrive.
+  const healthLoading = stepHistory.status === "loading" || (sleepEnabled && sleep.status === "loading");
   const status = !store.ready ? "载入中" : session ? store.problem ? "同步暂停" :
     Object.keys(store.snapshot.conflicts).length ? "待处理冲突" : store.snapshot.pending.length ? "待同步" :
-      store.snapshot.pulled ? "已同步" : "连接云端" : hasSamples ? "示例数据" : "本机记录";
+      store.snapshot.pulled ? healthLoading ? "同步中" : "已同步" : "连接云端" : hasSamples ? "示例数据" : "本机记录";
 
   async function correctSteps(row: StepDay, value: number | null) {
     if ((value !== null && !validStepCount(value)) || row.day > today) throw new Error("steps_changed");
@@ -475,7 +481,7 @@ function Tracker() {
           {allowLanguage && <LanguageSwitch/>}
           <button className="account" onClick={()=>{window.location.hash="settings"}}>
             <span><I name="user"/></span>
-            <div><b>{DEMO_EDITION ? (language === "en" ? "Demo profile" : "演示档案") : t("个人设置")}</b>
+            <div><b>{DEMO_EDITION ? (language === "en" ? "Demo profile" : "演示档案") : language === "en" ? "Profile" : "个人设置"}</b>
               <small>{t(status)}</small></div><I name="next" size={16}/>
           </button>
         </div>
@@ -491,7 +497,7 @@ function Tracker() {
           <ButtonI icon="back" label={t("前一天")} disabled={!store.ready} click={()=>stepOverviewDay(-1)}/>
           <button className="dateText" aria-label={t("选择日期")} aria-haspopup="dialog" disabled={!store.ready}
             onClick={()=>setDialog({kind:"date-picker"})}><I name="calendar" size={17}/>
-            <span suppressHydrationWarning>{dateTitle(viewedDay,language)}</span></button>
+            <span>{mounted ? dateTitle(viewedDay,language) : ""}</span></button>
           <ButtonI icon="next" label={t("后一天")} disabled={!store.ready || viewedDay>=today} click={()=>stepOverviewDay(1)}/>
           {viewedDay!==today && <button className="link" onClick={()=>setRecordDay(null)}>{t("今天")}</button>}
         </div>}
@@ -537,7 +543,7 @@ function Tracker() {
             setDialog({ kind: "flexible", day: viewedDay, meal, marked: Boolean(tag), note: tag?.note, source: tag?.source })}
           removeTag={(meal) => { void saveRecords((rows) => flexibleMealChange(rows, viewedDay, meal, false))
             .catch((error) => notify((error as Error).message)); }}
-          rows={foods} presets={presets} open={addFoodOnDate} edit={editFood} remove={remove}
+          rows={foods} presets={presets} open={addFoodOnDate} openMeal={(meal) => openFood(viewedDay, { meal, keepDay: true })} edit={editFood} remove={remove}
           copy={(meal, items) => openFood(today, { meal, items: items.map(({ payload }) => payload), keepDay: true })} deletePreset={remove}/> :
             <FoodPeriod rows={store.rows} profile={profile} steps={steps} day={viewedDay} today={today} view={foodView}
               browse={selectDay} select={(day) => { selectDay(day); setFoodView("day"); }}/>}
@@ -612,7 +618,7 @@ function Tracker() {
         <Button icon="plus" onClick={()=>{setQuickAdd(false);addFoodOnDate(viewedDay)}}>{t("记录饮食")}</Button>
         <Button icon="plus" onClick={()=>{setQuickAdd(false);addWorkout(viewedDay)}}>{t("记录训练")}{draftBadge}</Button>
         <Button icon="plus" onClick={()=>{setQuickAdd(false);addWeight()}}>{t("记录体重")}</Button>
-        <Button icon="moon" onClick={()=>{setQuickAdd(false);window.location.hash="sleep"}}>{language==="en"?"Sleep records":"睡眠记录"}</Button>
+        <Button icon="moon" onClick={()=>{setQuickAdd(false);window.location.hash="sleep"}}>{language==="en"?"View sleep":"查看睡眠"}</Button>
       </div>
     </QuickDialog>}
     {dialog?.kind === "date-picker" && datePickerMode && <MonthDatePicker steps={steps} rows={store.rows} profile={profile} today={today}

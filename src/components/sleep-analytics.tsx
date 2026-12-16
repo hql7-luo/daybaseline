@@ -28,10 +28,12 @@ export function SleepAnalytics({ nights, day }: { nights: Night[]; day: string }
   const timeline = timing.slots.map(({ day, night }) => ({ day, night, interval: night ? sleepTiming(night) : null }));
   const trend = recoveryTrend(nights, day, range, metric);
   const selected = timeline.find((item) => item.day === (hover ?? picked)) ?? timeline.findLast((item) => item.interval);
-  const start = Math.floor(Math.min(-360, ...timeline.map(({ interval }) =>
-    interval ? Math.min(interval.start, interval.end) : 0)) / 180) * 180;
-  const end = Math.ceil(Math.max(720, ...timeline.map(({ interval }) =>
-    interval ? Math.max(interval.end, interval.start) : 0)) / 180) * 180;
+  // Fit the axis to the recorded nights with an hour of margin, instead of a fixed 18:00–12:00 day.
+  const edges = timeline.flatMap(({ interval }) => interval ? [interval.start, interval.end] : []);
+  const start = edges.length ? Math.floor((Math.min(...edges) - 60) / 120) * 120 : -120;
+  const end = edges.length ? Math.max(start + 480, Math.ceil((Math.max(...edges) + 60) / 120) * 120) : 600;
+  const tickStep = end - start > 720 ? 180 : 120;
+  const ticks = Array.from({ length: Math.floor((end - start) / tickStep) + 1 }, (_, i) => start + i * tickStep);
   const position = (value: number) => (value - start) / (end - start) * 100;
   const clock = (minute: number) => {
     const hour = ((minute / 60) % 24 + 24) % 24;
@@ -64,7 +66,7 @@ export function SleepAnalytics({ nights, day }: { nights: Night[]; day: string }
           </> : <span>{noRecord}</span>}
         </div>
         <div className="timing-axis timing-row" aria-hidden="true"><span>{en ? "Wake date" : "醒来日"}</span><div>
-          {[start, 0, 360, end].map((minute) => <span key={minute} style={{ left: `${position(minute)}%` }}>{clock(minute)}</span>)}
+          {ticks.map((minute) => <span key={minute} style={{ left: `${position(minute)}%` }}>{clock(minute)}</span>)}
         </div></div>
         <div className="timing-list" role="group" aria-label={en ? "Sleep intervals by wake date" : "各醒来日的睡眠区间"}>
           {[...timeline].reverse().map(({ day: date, interval, night }) => {

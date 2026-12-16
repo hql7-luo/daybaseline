@@ -48,15 +48,19 @@ export function WorkoutAnalytics({ rows, today, classified, dailyStart, moveWeek
     const strengthDetails = bucket.strength.map(({ muscles, mainMuscles, type, minutes }) => {
       // A mixed record has a single clock. Never assign its full duration to either group.
       const secondary = type === "main" && mainMuscles?.length ? muscles.filter(muscle => !mainMuscles.includes(muscle)) : [];
-      const label = mainMuscles && secondary.length
-        ? en ? `Strength: main ${muscleLabel(mainMuscles)}, accessory ${muscleLabel(secondary)}`
-          : `力量：主练${muscleLabel(mainMuscles)}，辅助${muscleLabel(secondary)}`
+      // Put a mixed record's duration next to its name, before the muscle list.
+      const showTime = minutes !== null && minutes > 0 && minutes !== total;
+      const mixedName = `${en ? "Strength" : "力量"}${showTime ? ` ${format(minutes)}` : ""}`;
+      const mixed = Boolean(mainMuscles && secondary.length);
+      const label = mixed
+        ? en ? `${mixedName}: main ${muscleLabel(mainMuscles!)}, accessory ${muscleLabel(secondary)}`
+          : `${mixedName}：主练${muscleLabel(mainMuscles!)}，辅助${muscleLabel(secondary)}`
         : type === "small" && !lightDay
         ? `${en ? "Accessory" : "辅助"} · ${trainingGroupLabel(muscles, "main", language)}`
         : trainingGroupLabel(muscles, type, language);
       if (minutes === null) return `${label} · ${en ? "Duration unlogged" : "未填时长"}`;
       // A zero duration adds nothing, and a single record already matches the total shown first.
-      return minutes <= 0 || minutes === total ? label : `${label} ${format(minutes)}`;
+      return mixed || minutes <= 0 || minutes === total ? label : `${label} ${format(minutes)}`;
     });
     const timedMain = [...new Set(bucket.strength.flatMap(({ mainMuscles, minutes, type }) =>
       type === "main" && (minutes ?? 0) > 0 ? mainMuscles ?? [] : []))];

@@ -88,9 +88,12 @@ export function flexibleMarkerReason(meal: ReturnType<typeof flexibleMeals>[numb
       evidence.exerciseAllowanceKcal > 0 ? en ? `allows ${evidence.exerciseAllowanceKcal} kcal for activity` :
         `已考虑 ${evidence.exerciseAllowanceKcal} kcal 运动补给` : null,
       evidence.balanceKcal === null ? null : en ? `full-day estimated balance ${Math.round(evidence.balanceKcal)} kcal` :
-        `全天估算热量差 ${evidence.balanceKcal > 0 ? "+" : ""}${evidence.balanceKcal} kcal`,
+        evidence.balanceKcal > 0 ? `全天估算盈余 ${evidence.balanceKcal} kcal`
+        : evidence.balanceKcal < 0 ? `全天估算缺口 ${-evidence.balanceKcal} kcal` : "全天估算收支持平",
       scene,
-      ...evidence.signals.flatMap((signal) => labels[signal] ? [labels[signal][en ? 1 : 0]] : []),
+      // The full-day balance already says whether intake ran over, so skip the matching signal.
+      ...evidence.signals.flatMap((signal) => labels[signal] && !(signal === "above_target" && evidence.balanceKcal !== null)
+        ? [labels[signal][en ? 1 : 0]] : []),
     ];
     return [en ? "Automatically suggested" : "自动识别", ...reasons.filter(Boolean)].join(" · ");
   }

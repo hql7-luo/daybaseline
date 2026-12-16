@@ -73,7 +73,7 @@ export function NutritionAnalytics({ records, profile, day, today, steps, flexib
           live ? (en ? "Today so far" : "今日截至目前") :
             date.nutritionIntake && !date.foodComplete ? (en ? "Partial log" : "当天记录可能未齐") : "",
           date.nutritionTarget ? date.targetSaved ? (en ? "Saved daily target" : "当日保存目标")
-            : date.day === today ? (en ? "Current target" : "当前目标") : (en ? "Retrospective estimate" : "回算目标") : "",
+            : date.day === today ? (en ? "Current target" : "当前目标") : (en ? "Retrospective estimate" : "目标按当时设置推算") : "",
         ].filter(Boolean).join(" · "),
       };
     });

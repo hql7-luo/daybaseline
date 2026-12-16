@@ -22,6 +22,8 @@ export function WeightPlot({ rows, today, days, large = false }: { rows: WeighIn
   const dateMarks = [first, shiftDay(first, Math.round((days - 1) / 2)), today];
   const latest = points.at(-1)!;
   const jumps = weightJumps(rows);
+  // Same rounding as the overview card: "3 kg", "2.4 kg".
+  const kgText = (kg: number) => new Intl.NumberFormat(language === "en" ? "en-US" : "zh-CN", { maximumFractionDigits: 1 }).format(kg);
   const jump = [...jumps].filter(([day]) => day >= first && day <= today).at(-1);
   return <div className={`weight-plot ${large ? "plot-large" : ""}`}>
     <div className="weight-plot-y" aria-hidden="true">
@@ -35,10 +37,10 @@ export function WeightPlot({ rows, today, days, large = false }: { rows: WeighIn
         <title>{compactDay(day, language)} · {kg} kg</title>
       </circle>)}
     </svg>
-    {jump && <p className="fine weight-plot-jump">{language === "en"
-      ? `${compactDay(jump[0], language)} is ${Math.abs(jump[1]).toFixed(1)} kg ${jump[1] > 0 ? "above" : "below"} the previous weigh-in. Check that it was entered correctly.`
-      : `${compactDay(jump[0], language)} 比前一次称重${jump[1] > 0 ? "多" : "少"} ${Math.abs(jump[1]).toFixed(1)} kg，请核对是否记错。`}</p>}
     <div className="weight-plot-dates" aria-hidden="true">{dateMarks.map((day) => <span key={day}>{compactDay(day, language)}</span>)}</div>
+    {jump && <p className="fine weight-plot-jump">{language === "en"
+      ? `${compactDay(jump[0], language)} is ${kgText(Math.abs(jump[1]))} kg ${jump[1] > 0 ? "above" : "below"} the previous weigh-in. Check that it was entered correctly.`
+      : `${compactDay(jump[0], language)} 比前一次称重${jump[1] > 0 ? "多" : "少"} ${kgText(Math.abs(jump[1]))} kg，请核对是否记错。`}</p>}
     {smooth.length > 1 && <div className="chart-legend weight-plot-legend"><span>{t("实际体重")}</span><span>{t("7 日滚动平均")}</span></div>}
   </div>;
 }

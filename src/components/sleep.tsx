@@ -201,7 +201,7 @@ function SleepSyncStatus({ sync, today }: { sync: NonNullable<SleepView["sync"]>
         {summary.latest_observed_at ? <time dateTime={summary.latest_observed_at}>{sleepShortStamp(summary.latest_observed_at, en)}</time> : "—"}
       </dd></div>
       <div><dt>{en ? "Latest wake date" : "最近醒来日期"}</dt><dd>
-        {summary.latest_wake_day ? <time dateTime={summary.latest_wake_day}>{compactDay(summary.latest_wake_day, language, true)}</time> : "—"}
+        {summary.latest_wake_day ? <time dateTime={summary.latest_wake_day}>{compactDay(summary.latest_wake_day, language)}</time> : "—"}
       </dd></div>
       <div><dt>{en ? "Last 7 / 30 days" : "近 7 / 30 天记录"}</dt><dd>{summary.coverage_7}/7 · {summary.coverage_30}/30</dd></div>
     </dl>}
@@ -238,13 +238,7 @@ export function SleepPage({ view, day, today, select, rows, profile, steps, wind
   }
   return <div className="sleep-page">
     <section className="card padded sleep-card">
-      <CardHead title={en ? "Nightly sleep" : "当晚睡眠"} icon="moon">
-        <input className="sleep-date" type="date" aria-label={en ? "Sleep wake date" : "睡眠醒来日期"}
-          max={today} value={day} onChange={(event) => {
-            const value = event.currentTarget.value;
-            if (isDay(value) && value <= today) select(value);
-          }}/>
-      </CardHead>
+      <CardHead title={en ? "Nightly sleep" : "当晚睡眠"} icon="moon"/>
       {night ? <SleepDetails night={night} stages/> : <SleepEmpty status={view.status}/>}
       {(night || segments.length > 0 || view.nights.length > 0) && <SleepFindings quality={sleepQuality(view.nights, profile, rows, day)} trainingToday={recordsOf(rows, "workout").some(({ payload }) => payload.day === day)}/>}
       <AdditionalSleep data={sleepDay(night, segments)} details/>

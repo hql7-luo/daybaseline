@@ -6,6 +6,7 @@ import { estimateWorkoutEnergy } from "../src/lib/energy.ts";
 import { DEFAULT_PROFILE } from "../src/lib/model.ts";
 import { classifiedWorkouts, recommendTraining, trainingCycle } from "../src/lib/training-cycle.ts";
 import { trainingPlan } from "../src/lib/training-plan.ts";
+import { trainingClassification } from "../src/lib/training-load.ts";
 
 const today = "2026-08-18";
 const session = (day, muscle, options = {}) => ({
@@ -100,4 +101,17 @@ test("an isolated wearable signal after four main days keeps the scheduled sessi
   assert.ok(result.reasons.includes("resting-heart-rate"));
   assert.equal(trainingPlan(rows, DEFAULT_PROFILE, today, result).reduced, false);
   assert.equal(recommend(night(0, 73, 30)).advice, "rest");
+});
+
+// A strength log without a duration still counts when its recorded sets carry the day.
+test("untimed sessions with enough working sets advance the rotation", () => {
+  const move = (name, muscle, count) => ({ exerciseId: name, name, muscle, mode: "machine", variant: "",
+    sets: Array(count).fill({ weight: 40, unit: "kg", reps: 10 }) });
+  const untimed = session("2026-12-01", "back", { muscles: ["chest", "back"], minutes: null,
+    strengthDetails: [move("Row", "back", 5), move("One-arm row", "back", 4), move("Pull-up", "back", 3), move("Press", "chest", 5)] });
+  const result = trainingClassification([untimed.payload]);
+  assert.ok(result.mainDays.has("2026-12-01"));
+  assert.deepEqual([...result.mainMuscles.get(untimed.payload)], ["back"]);
+  const thin = session("2026-12-01", "back", { minutes: null, strengthDetails: [move("Row", "back", 3)] });
+  assert.equal(trainingClassification([thin.payload]).mainDays.size, 0);
 });

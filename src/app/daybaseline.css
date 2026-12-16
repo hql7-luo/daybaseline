@@ -317,4 +317,4 @@
 .calendar-key[data-tone="balance-above"]{background:color-mix(in srgb,var(--purple) 18%,var(--card))}
 .calendar-key[data-tone="balance-surplus"]{background:color-mix(in srgb,var(--orange) 18%,var(--card))}
 .weight-jump-tag{margin-left:.5rem;padding:0 .4rem;border-radius:999px;font-size:.72rem;color:var(--orange);background:color-mix(in srgb,var(--orange) 12%,var(--card))}
-.weight-plot-jump{color:var(--orange);margin:.25rem 0 0}
+.weight-plot-jump{grid-column:2;color:var(--orange);margin:.25rem 0 0}

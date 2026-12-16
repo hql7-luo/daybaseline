@@ -945,3 +945,15 @@ html[lang="en"] .food-tabs button { min-width: 0; padding-inline: 4px; white-spa
 .calendar-event-dot[data-category="travel"] { background: var(--good); }
 .events-editor > .feature-entry-list { margin: .55rem 0; }
 .events-editor > .button { margin-top: .45rem; }
+
+/* Round 8: one-line food rows and empty meal slots on the day view. */
+.food-macro-entry .log-name { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 0; }
+.meal-group-empty .meal-heading { margin-bottom: 0; color: var(--muted); }
+.meal-group-empty .meal-heading :is(h3, h4) { color: var(--muted); font-weight: 600; }
+.meal-group-empty .tile-icon { opacity: .55; }
+.guest-import { margin-top: 8px; }
+.guest-import summary { cursor: pointer; color: var(--muted); font-size: .86rem; }
+.guest-import[open] summary { margin-bottom: 4px; }
+.guest-import .fine { margin: 2px 0 6px; }
+/* Long dish names stay inside their month cell (two lines, then cut). */
+.calendar-day .food-calendar-summary { max-width: 100%; min-width: 0; word-break: break-all; }

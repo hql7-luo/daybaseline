@@ -47,7 +47,7 @@ export function WeightAnalysis({ rows, profile, today, sleep, steps }: { rows: R
         ? `${number.format(result.progress)}%` : result.remaining !== null ? `${number.format(result.remaining)} kg ${en ? "remaining" : "待减"}` : "—"}</strong></div>
       <div><span>{en ? "Estimated weekly change" : "实际每周趋势"}</span><strong>{weightTrendLabel(result.currentTrend.kgPerWeek, language)}</strong>
         <span>{weightTrendCoverage(result.currentTrend, language)}</span>
-        <span>{en ? "Planned loss" : "计划减重"} {number.format(result.goal.min)}–{number.format(result.goal.max)} kg/{en ? "wk" : "周"}</span></div>
+        <span>{en ? "Planned loss" : "计划减重"} {result.goal.min.toFixed(2)}–{result.goal.max.toFixed(2)} kg/{en ? "wk" : "周"}</span></div>
     </div>
     <p className="fine">{en ? "Goal date" : "目标日期"} {compactDay(profile.goalDay, language, true)} · {result.forecast
       ? `${en ? "Estimated" : "预计"} ${dateRangeLabel(result.forecast.from, result.forecast.to, language)} · ${goalTiming}`

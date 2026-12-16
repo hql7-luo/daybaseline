@@ -92,7 +92,7 @@ export function Plot({data,unit,color='blue',bars=false,height:preferred=180,com
     onPointerMove={e=>{if(e.pointerType!=='mouse'||!pinned.current)pick(position(e))}} onPointerLeave={()=>{if(!pinned.current)pick(null)}}
     onClick={e=>{const i=position(e);pinned.current=!(pinned.current&&index===i);pick(pinned.current?i:null)}}>
     <svg width="100%" height={height} viewBox={'0 0 '+w+' '+height} aria-hidden>
-      {ticks.map(t=><g key={t}><path d={'M'+left+' '+y(t)+'h'+inner} stroke={bars&&t===0?'var(--sub)':'var(--line)'} strokeDasharray={bars&&t===0?'':'3 4'}/>{!compact&&<text x={left-9} y={y(t)+4} textAnchor="end">{unit==='kg'?t.toFixed(1):num(deficitBand?Math.abs(t):t)}</text>}</g>)}
+      {ticks.map(t=><g key={t}><path d={'M'+left+' '+y(t)+'h'+inner} stroke={bars&&t===0?'var(--sub)':'var(--line)'} strokeDasharray={bars&&t===0?'':'3 4'}/>{!compact&&<text x={left-9} y={y(t)+4} textAnchor="end">{unit==='kg'?t.toFixed(1):(deficitBand&&t!==0?(t>0?'+':'−')+num(Math.abs(t)):num(t))}</text>}</g>)}
       {labels.map((i,j)=><text key={i} x={x(i)} y={height-3} textAnchor={deficitBand?'middle':!j?'start':j===labels.length-1?'end':'middle'}>{deficitBand?dayLabel(data[i].day,en):md(data[i].day)}</text>)}
       {deficitBand&&<rect className="goalBand" x={left} y={y(-deficitBand.min)} width={inner} height={y(-deficitBand.max)-y(-deficitBand.min)} fill="var(--teal)" opacity=".12"/>}
       {bars?data.map((p,i)=>{

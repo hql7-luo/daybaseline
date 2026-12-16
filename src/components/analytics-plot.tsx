@@ -17,11 +17,13 @@ const width = 720;
 const height = 160;
 
 // All points get the same time slot. Unrecorded values interrupt lines and leave bars empty.
-export function AnalyticsPlot({ points, series, unit, kind = "line", reference, label, zero = false, showLegend = true, calendar = false, connect = false, selectedDay, onSelectDay, duration, barLabels = false, onOpenDay, showEmptyAxis = false, axisUnit = false, valueLabels = false, onPan, magnitude = false, signWords, exclusive = false }: {
+export function AnalyticsPlot({ points, series, unit, kind = "line", reference, label, zero = false, showLegend = true, calendar = false, connect = false, selectedDay, onSelectDay, duration, barLabels = false, onOpenDay, showEmptyAxis = false, axisUnit = false, valueLabels = false, onPan, magnitude = false, signWords, exclusive = false, emptyText }: {
   points: PlotPoint[]; series: PlotKey[]; unit: string; kind?: "line" | "stack" | "bars";
   reference?: number | null; label: string; zero?: boolean; showLegend?: boolean; calendar?: boolean; connect?: boolean; selectedDay?: string; onSelectDay?: (day: string) => void;
   duration?: DurationDisplay; barLabels?: boolean; onOpenDay?: (day: string) => void; showEmptyAxis?: boolean;
   axisUnit?: boolean; valueLabels?: boolean; onPan?: (days: number) => void;
+  /** Replace the generic "no record" line when a point has no values at all. */
+  emptyText?: (point: PlotPoint) => string;
   /** Show values without their sign; the series label already says deficit or surplus. */
   magnitude?: boolean;
   // Names the sign when magnitude hides it, e.g. deficit below zero and surplus above.
@@ -76,8 +78,11 @@ export function AnalyticsPlot({ points, series, unit, kind = "line", reference, 
   const index = points.indexOf(selected);
   const formatter = new Intl.NumberFormat(en ? "en-US" : "zh-CN", { maximumFractionDigits: ["kcal", "steps", "步"].includes(unit) ? 0 : 1 });
   const fmt = (value: number) => formatter.format(magnitude ? Math.abs(value) : value);
+  // Axis ticks keep the sign so a deficit (below zero) and a surplus (above) never read the same.
+  const tick = (value: number) => magnitude && value !== 0 ? (value > 0 ? "+" : "−") + formatter.format(Math.abs(value)) : fmt(value);
   const noData = en ? "No record" : "暂无记录";
-  const describe = (point: PlotPoint) => point.state ? point.details : point.valueLabel ?? (exclusive && point.values.every((value) => value === null) ? noData
+  const describe = (point: PlotPoint) => point.state ? point.details : point.valueLabel ?? (emptyText && point.values.every((value) => value === null) ? emptyText(point)
+    : exclusive && point.values.every((value) => value === null) ? noData
     : point.values.map((value, i) => exclusive && value === null ? null :
     `${signWords && value !== null && value !== 0 ? (value < 0 ? signWords.negative : signWords.positive) : series[i].label} ${value === null ? noData : duration ? duration.format(value) : `${fmt(value)} ${unit}`}`).filter((part) => part !== null).join(" · "));
   const dateText = (point: PlotPoint) => compactDay(point.day, language);
@@ -149,7 +154,7 @@ export function AnalyticsPlot({ points, series, unit, kind = "line", reference, 
     <div className="analytics-plot-frame">
       <div className="analytics-y" aria-hidden="true">
         {axisUnit && <b className="analytics-axis-unit">{unit}</b>}
-        {ticks.map((value) => <span key={value} style={{ top: `${y(value) / height * 100}%` }}>{duration ? duration.format(value) : fmt(value)}</span>)}
+        {ticks.map((value) => <span key={value} style={{ top: `${y(value) / height * 100}%` }}>{duration ? duration.format(value) : tick(value)}</span>)}
       </div>
       <div className="analytics-plot" ref={plot}>
         <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">

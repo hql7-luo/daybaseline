@@ -194,6 +194,9 @@ function ProfileForm({ profile, latest, records, today, save, steps }: {
         <input type="number" inputMode="decimal" min="4" max="14" step="0.25" placeholder={language === "en" ? "Default 7 hours" : "默认 7 小时"}
           value={draft.sleepGoalMinutes === undefined ? "" : draft.sleepGoalMinutes / 60}
           onChange={(e) => update({ sleepGoalMinutes: e.target.value ? Math.round(Number(e.target.value) * 60) : undefined })}/>
+        {draft.sleepGoalMinutes === undefined && <small className="fine">{language === "en"
+          ? "Left empty, sleep pages and tips use 7 hours."
+          : "未填时按 7 小时计算，睡眠页和建议都用这个目标。"}</small>}
       </Field>
       <ErrorText>{error}</ErrorText>
       <Button variant="primary" type="submit" icon="check" disabled={busy}>{busy ? t("正在保存…") : t("保存设置")}</Button>
@@ -263,10 +266,16 @@ export function SettingsPage({ profile, latest, today, auth, store, steps, provi
               <Button onClick={() => store.sync()} disabled={store.running}>{t("立即同步")}</Button>
               <Button variant="quiet" onClick={() => act(auth.signOut)} disabled={busy}>{t("退出登录")}</Button>
             </div>
-            <Button variant="quiet" disabled={busy || !store.snapshot.pulled} onClick={() => act(async () => {
-              const count = await store.importGuest();
-              message(count ? t`已导入 ${count} 条本机记录。` : "没有新的本机记录可导入。");
-            })}>{t("导入此设备上的记录")}</Button>
+            <details className="guest-import">
+              <summary>{t("导入此设备上的记录")}</summary>
+              <p className="fine">{language === "en"
+                ? "Adds records saved on this device before you signed in to your account. Records already in your account stay as they are."
+                : "把登录前记在这台设备上的记录合并到账号里。账号里已有的记录不会被改动。"}</p>
+              <Button variant="quiet" disabled={busy || !store.snapshot.pulled} onClick={() => act(async () => {
+                const count = await store.importGuest();
+                message(count ? t`已导入 ${count} 条本机记录。` : "没有新的本机记录可导入。");
+              })}>{language === "en" ? "Import now" : "确认导入"}</Button>
+            </details>
           </>}
           {auth.message && <p className="notice" role="status">{t(auth.message)}</p>}
           <AccountForm auth={auth}/>

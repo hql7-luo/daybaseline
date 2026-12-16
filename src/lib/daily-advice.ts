@@ -35,6 +35,22 @@ function chooseMeal(hour: number, recorded: Set<Meal>, training: boolean, hunger
   return !recorded.has("dinner") ? "dinner" : "snack";
 }
 
+// Chinese tips use grams; imperial labels from a package are converted for the suggestion only.
+const IMPERIAL_GRAMS: Record<string, number> = { oz: 28.35, ounce: 28.35, ounces: 28.35, lb: 453.6, lbs: 453.6, pound: 453.6, pounds: 453.6 };
+export function advicePortion(food: FoodDraft, lang: "zh" | "en") {
+  const perUnit = IMPERIAL_GRAMS[food.unit.trim().toLowerCase()];
+  if (lang === "zh" && perUnit) {
+    const basis = portionText({ ...food, amount: 1, unit: "g", grams: null }, "zh").split(" · ").slice(1);
+    return [`约 ${whole.format(food.grams ?? food.amount * perUnit)} g`, ...basis].join(" · ");
+  }
+  return portionText(food, lang);
+}
+
+// A protein tip should point to protein-dense food, not a pastry that happens to contain some.
+function proteinShare(total: Nutrition) {
+  return total.kcal > 0 ? total.protein * 4 / total.kcal : 0;
+}
+
 // Rank modest actual portions and pairs. Budget is a fit signal, never an instruction to skip food.
 function foodChoice(rows: Row[], day: string, meal: Meal, needs: Macro[], gap: Nutrition, remaining: number,
   loaded: boolean, highFat: boolean) {
@@ -48,6 +64,8 @@ function foodChoice(rows: Row[], day: string, meal: Meal, needs: Macro[], gap: N
         (snack && food.spec?.category === "餐馆") || /^(食用油|油|oil|cooking oil)$/i.test(food.name)) return [];
       return mealPortions(food).map((entry) => ({ entry: { ...entry, weightBasis: basis }, frequency, total: foodTotals(entry)!.total }));
     }).filter(({ total }) => total.kcal >= 45 && total.kcal <= cap)
+    .filter(({ total }) => !needs.includes("protein") || (needs.length === 1 ? proteinShare(total) >= .25
+      : !(proteinShare(total) < .15 && total.fat * 9 > total.kcal * .4)))
     .map((option) => ({ ...option, merit: needs.reduce((score, macro) =>
       score + Math.min(1, option.total[macro] / gap[macro]) * (macro === "protein" ? 1.25 : 1), 0)
       + Math.log1p(option.frequency) * .11 - (highFat ? option.total.fat * .024 : 0) }))
@@ -157,7 +175,7 @@ export function nutritionAdvice(rows: Row[], days: CalendarDayStats[], day: stri
   const localeAction = (en: boolean) => {
     const lang = en ? "en" : "zh";
     const label = translate(lang, MEAL_LABELS[meal]);
-    const selection = choice.foods.map((food) => `${translate(lang, food.name)} ${portionText(food, lang)}`).join(" + ");
+    const selection = choice.foods.map((food) => `${translate(lang, food.name)} ${advicePortion(food, lang)}`).join(" + ");
     const kcal = whole.format(choice.total.kcal);
     const grams = whole.format(choice.total[priorityMacro]);
     const macro = titles[priorityMacro][en ? 1 : 0];
@@ -172,7 +190,7 @@ export function nutritionAdvice(rows: Row[], days: CalendarDayStats[], day: stri
     finding_zh: localeFinding(false), finding_en: localeFinding(true),
     action_zh: zh.text, action_en: en.text, emphasis_zh: zh.highlight, emphasis_en: en.highlight };
   return { evidence: state, state: "suggested" as const, line, choice: {
-    portions: choice.foods.map((food) => ({ name: food.name, portion_zh: portionText(food, "zh"), portion_en: portionText(food, "en"),
+    portions: choice.foods.map((food) => ({ name: food.name, portion_zh: advicePortion(food, "zh"), portion_en: advicePortion(food, "en"),
       weight_basis: food.weightBasis ?? null, nutrition: foodTotals(food)!.total, bounds: foodTotals(food)!.bounds ?? null })),
     total: choice.total, from_history: choice.from_history }, };
 }

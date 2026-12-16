@@ -302,8 +302,8 @@ export function WorkoutModal({ today, date, initial, plan, presets, draftKey, hi
       {kind === "strength" && <Field label={copy("训练用途", "Session role")}>
         <select value={strengthRole} onChange={(event) => setStrengthRole(event.target.value as StrengthRole)}
           aria-describedby="strength-role-help">
-          <option value="auto">{copy(`自动（主练日参考累计 ${MAIN_STRENGTH_MINUTES} 分钟）`,
-            `Automatic (${MAIN_STRENGTH_MINUTES} min across the day)`)}</option>
+          <option value="auto">{copy(`自动（累计 ${MAIN_STRENGTH_MINUTES} 分钟，或未填时长时按组数判断）`,
+            `Automatic (${MAIN_STRENGTH_MINUTES} min across the day, or by sets when no time is logged)`)}</option>
           <option value="accessory">{copy("辅助训练（不推进轮转）", "Accessory training (does not advance rotation)")}</option>
           <option value="main">{copy("主要力量训练", "Main strength session")}</option>
         </select>
@@ -358,10 +358,7 @@ export function TrainingPage({ today, day, selectDay, rows, presets, edit, remov
   return <div className="subpage-grid">
     <div className="dashboard-column">
       <section className="card padded">
-        <CardHead title={en ? "Training calendar" : "训练周历"} icon="calendar">
-          <input className="sleep-date" type="date" max={today} value={day} aria-label={en ? "Training date" : "训练日期"}
-            onChange={(event) => { if (isDay(event.target.value) && event.target.value <= today) selectDay(event.target.value); }}/>
-        </CardHead>
+        <CardHead title={en ? "Training calendar" : "训练周历"} icon="calendar"/>
         <div className="workout-period training-week-toolbar">
           <div className="workout-week-navigation" role="group" aria-label={en ? "Select training week" : "切换训练周"}>
             <IconButton icon="arrow" label={en ? "Previous week" : "上一周"} className="workout-week-back"

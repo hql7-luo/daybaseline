@@ -102,7 +102,7 @@ export function SleepTrendPlot({ slots, day, today, goal, gap, select }: {
                   </span>
                   {awake > 0 && <span className="sleep-awake-separate" aria-hidden="true" style={{ ...marker(total), height: `${100 * awake / ceiling}%` }}/>}
                   <span aria-hidden="true" className="sleep-chart-value" style={marker(total + awake)}>
-                    {durationParts(totalMinutes, en).map((part) => <span key={part}>{part}</span>)}
+                    {durationParts(totalMinutes, en).map((part, index) => <span key={part}>{index && !en ? " " : ""}{part}</span>)}
                   </span>
                 </> : <span className="sleep-chart-missing" aria-hidden="true"/>}
                 <span className="sleep-chart-date" aria-hidden="true">{compactDay(date, language)}</span>
@@ -118,8 +118,9 @@ export function SleepTrendPlot({ slots, day, today, goal, gap, select }: {
         const value = stage === "awake" ? breakdown?.awake : stage === "unknown" ? (breakdown ? breakdown.unclassified : inspected.sleep.mainMinutes) :
           (stage === "unset" || stage === "additional") ? null : breakdown?.minutes[stage];
         const share = stage === "core" || stage === "deep" || stage === "rem" ? breakdown?.share[stage] : null;
-        return <span key={stage}><i data-stage={stage}/>{labels[stage]} <strong>{value == null ? labels.unset : compactDuration(value, en)}
-          {share != null && ` · ${Math.round(share)}%`}</strong></span>;
+        // A night with no record shows the stage names only, not "Unknown" for every stage.
+        return <span key={stage}><i data-stage={stage}/>{labels[stage]}{inspected.sleep.totalMinutes !== null && <> <strong>{value == null ? labels.unset : compactDuration(value, en)}
+          {share != null && ` · ${Math.round(share)}%`}</strong></>}</span>;
       })}
       {slots.some(({ sleep }) => (sleep.extraMinutes ?? 0) > 0) && <span><i data-stage="additional"/>{labels.additional}
         <strong>{inspected.sleep.extraMinutes ? compactDuration(inspected.sleep.extraMinutes, en) : "—"}</strong></span>}

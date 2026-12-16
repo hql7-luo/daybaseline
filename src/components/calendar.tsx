@@ -32,14 +32,16 @@ const calendarCopy = {
     partial: "未确认", complete: "记全", review: "待核对", ongoing: "进行中",
     legend: "历史日期显示估算差值（kcal）。* 表示饮食或训练资料可能未齐。今天显示已记摄入，记录中显示“进行中”。",
     colors: ["缺口在目标区间内", "缺口偏小", "缺口偏大", "盈余"],
-    loggedGoals: "有摄入日的预算", estimatedBurn: "估算日消耗合计", totalBalance: "累计估算热量差",
+    estimatedIntake: "估算日摄入合计", loggedGoals: "估算日预算合计", estimatedBurn: "估算日消耗合计", totalBalance: "累计估算热量差",
+    totalsNote: "四项合计都只算已有估算的历史日期，不含今天，所以摄入减消耗等于热量差。",
     currentGoals: "未保存的历史目标按当前设置计算。",
   },
   en: {
     partial: "Unconfirmed", complete: "Complete", review: "Review", ongoing: "In progress",
     legend: "Past days show estimated balances (kcal). * indicates possible gaps in food or workout logs. Today shows logged intake.",
     colors: ["Deficit in goal range", "Small deficit", "Large deficit", "Surplus"],
-    loggedGoals: "Goals on logged days", estimatedBurn: "Burn on estimated days", totalBalance: "Total est. calorie balance",
+    estimatedIntake: "Intake on estimated days", loggedGoals: "Goals on estimated days", estimatedBurn: "Burn on estimated days", totalBalance: "Total est. calorie balance",
+    totalsNote: "All four totals cover past days with an estimate, not today, so intake minus burn equals the balance.",
     currentGoals: "Historical goals without a saved value use current settings.",
   },
 };
@@ -77,7 +79,7 @@ function EnergyFigures({ intake, target, expenditure, shortfall }: {
   const { language, t } = useLanguage();
   const copy = calendarCopy[language];
   const metrics = [
-    { label: t("已记摄入"), value: intake },
+    { label: copy.estimatedIntake, value: intake },
     { label: copy.loggedGoals, value: target },
     { label: copy.estimatedBurn, value: expenditure },
   ];
@@ -353,9 +355,10 @@ export function CalendarPage({ rows, profile, today, now, auth, examples, stepHi
         {modes.map((mode) => <button type="button" key={mode} aria-pressed={metric === mode} onClick={() => setMetric(mode)}>
           {metricLabels[language][mode]}</button>)}
       </div>
-      {metric === "calories" && <><EnergyFigures intake={stats.recorded ? stats.consumed : null} target={stats.recorded ? stats.target : null}
+      {metric === "calories" && <><EnergyFigures intake={stats.estimatedConsumed} target={stats.estimatedTarget}
         expenditure={stats.estimatedExpenditure} shortfall={stats.estimatedShortfall}/>
       <p className="fine">{coverage}</p>
+      {stats.estimated > 0 && <p className="fine">{calendarCopy[language].totalsNote}</p>}
       {stats.days.some(({ day, kcal, targetSaved }) => day < today && kcal !== null && !targetSaved) &&
         <p className="fine">{calendarCopy[language].currentGoals}</p>}
       {stats.unestimatedWorkouts > 0 && <p className="fine">{language === "en" ?

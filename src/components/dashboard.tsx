@@ -75,7 +75,7 @@ export function FoodMacros({ total, partial = false, missingItems }: { total: Nu
 }
 
 export function FoodList({ rows, onEdit, onDelete, onCopy, mealBadge, mealAccessory, mealActions, showMacros = false, asTable = false,
-  mealHeading: MealHeading = "h3" }: {
+  mealHeading: MealHeading = "h3", addMeal }: {
   rows: LogRow<"food">[]; onEdit?: (entry: LogRow<"food">) => void;
   onDelete?: (entry: LogRow<"food">) => void; onCopy?: (meal: Meal, items: LogRow<"food">[]) => void;
   mealHeading?: "h3" | "h4";
@@ -84,13 +84,20 @@ export function FoodList({ rows, onEdit, onDelete, onCopy, mealBadge, mealAccess
   mealActions?: (meal: Meal) => React.ReactNode;
   showMacros?: boolean;
   asTable?: boolean;
+  addMeal?: (meal: Meal) => void;
 }) {
   const { language, t } = useLanguage();
   const en = language === "en";
   const unknown = showMacros ? (language === "en" ? "Unknown" : "未知") : "—";
   const mealGroups = MEALS.map((meal) => {
     const items = rows.filter((row) => row.payload.meal === meal).sort((a, b) => a.payload.time - b.payload.time);
-    if (!items.length) return null;
+    if (!items.length) return addMeal && !asTable ? <section className="meal-group meal-group-empty" key={meal}>
+      <div className="meal-heading">
+        <span className={`tile-icon meal-${meal}`}><Icon name={mealIcons[meal]} size={18}/></span>
+        <MealHeading>{t(MEAL_LABELS[meal])}</MealHeading>
+        <button type="button" className="text-link" onClick={() => addMeal(meal)}>{en ? "+ Add" : "+ 添加"}</button>
+      </div>
+    </section> : null;
     const portions = items.map((row) => {
       const entry = row.payload;
       const nutrition = foodTotals(entry);
@@ -99,7 +106,8 @@ export function FoodList({ rows, onEdit, onDelete, onCopy, mealBadge, mealAccess
       const range = nutrition?.bounds;
       const label = range ? source + " · " + whole.format(range.low.kcal) + "–" + whole.format(range.high.kcal) + " kcal" : source;
       const estimated = entry.estimatedPortion || entry.spec?.source === "estimate";
-      const portion = portionText(entry, language) + (showMacros ? " · " + source : estimated ? " " + t("· 估算") : "");
+      // The source stays in the calorie tooltip; the line itself shows only the amount.
+      const portion = portionText(entry, language) + (estimated ? " " + t("· 估算") : "");
       return { row, nutrition, name: t(entry.name), portion, label };
     });
     const computed = portions.flatMap(({ nutrition }) => nutrition?.total ?? []);
@@ -146,7 +154,7 @@ export function FoodList({ rows, onEdit, onDelete, onCopy, mealBadge, mealAccess
             </span>
             {onDelete && <IconButton icon="trash" label={t`删除 ${name}`} onClick={() => onDelete(row)}/>}
           </div>
-          {showMacros && <FoodMacros total={nutrition?.total ?? null}/>}
+          {showMacros && nutrition?.total.kcal !== 0 && <FoodMacros total={nutrition?.total ?? null}/>}
         </Fragment>;
       })}
     </section>;

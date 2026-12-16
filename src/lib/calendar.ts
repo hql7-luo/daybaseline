@@ -141,6 +141,8 @@ export function calendarStats(rows: Row[], profile: Profile, start: string, end:
     unestimatedWorkouts: recorded.reduce((total, day) => total + (day.energy?.unestimatedWorkouts ?? 0), 0),
     consumed, target,
     estimatedConsumed: estimated.length ? estimated.reduce((total, day) => total + (day.kcal ?? 0), 0) : null,
+    estimatedTarget: estimated.length && estimated.every((day) => day.target !== null)
+      ? estimated.reduce((total, day) => total + day.target!, 0) : null,
     estimatedExpenditure: estimated.length ? estimated.reduce((total, day) => total + (day.expenditure ?? 0), 0) : null,
     estimatedShortfall: estimated.length ? estimated.reduce((total, day) => total + (day.estimatedBalance ?? 0), 0) : null,
     expenditure: comparable.length ? comparable.reduce((total, day) => total + (day.expenditure ?? 0), 0) : null,

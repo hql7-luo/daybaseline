@@ -2,7 +2,7 @@
 
 import type { StepIndex } from "../lib/steps";
 import { useMemo, useState } from "react";
-import { compactDay, dateRangeLabel, shiftDay } from "../lib/dates";
+import { compactDay, dateRangeLabel, shiftDay, weekStart } from "../lib/dates";
 import { makeId, type BodyMeasurement, type Profile, type Row } from "../lib/model";
 import { number } from "../lib/nutrition";
 import { BODY_SOURCES, measuredTrend, validBodyMeasurement, weeklyProgress, type ProgressRange } from "../lib/progress-analytics";
@@ -22,7 +22,9 @@ export function ProgressAnalytics({ rows, profile, today, steps }: { rows: Row[]
   // A leading partial week makes the axis jump (11/14, then 11/16). Chart full weeks; the totals above still count every day.
   const weeks = data.weeks.length > 1 && data.weeks[0].days < 7 ? data.weeks.slice(1) : data.weeks;
   const points = weeks.map((week) => ({
-    day: week.start, label: dateRangeLabel(week.start, week.end, language), details: en
+    // The current week is still running (the chart stops at yesterday), so name it instead of showing a short range.
+    day: week.start, label: week.start === weekStart(today) ? en ? `This week (from ${compactDay(week.start, language)})` : `本周（${compactDay(week.start, language)}起）`
+      : dateRangeLabel(week.start, week.end, language), details: en
       ? `Intake ${week.foodDays}/${week.days} · complete ${week.completeFood}/${week.days} · balance ${week.balanceDays}/${week.days} · weight ${week.weightDays}/${week.days}`
       : `饮食 ${week.foodDays}/${week.days} · 记全 ${week.completeFood}/${week.days} · 缺口 ${week.balanceDays}/${week.days} · 称重 ${week.weightDays}/${week.days}`,
   }));
@@ -51,7 +53,9 @@ export function ProgressAnalytics({ rows, profile, today, steps }: { rows: Row[]
     </div>
     <div className="analytics-group"><h3>{weightLabel} · kg</h3>
       <AnalyticsPlot unit="kg" label={weightLabel} showLegend={false} selectedDay={selectedWeek} onSelectDay={setSelected}
-        series={[{ label: weightLabel, color: "var(--blue)" }]} points={points.map((point, i) => ({ ...point, values: [weeks[i].kg] }))}/>
+        series={[{ label: weightLabel, color: "var(--blue)" }]}
+        emptyText={(point) => point.day === weekStart(today)
+          ? en ? "No weigh-ins this week (today not counted)" : "本周暂无称重（不含今天）" : en ? "No weigh-ins that week" : "这周暂无称重"} points={points.map((point, i) => ({ ...point, values: [weeks[i].kg] }))}/>
     </div>
     <p className="fine">{data.matchedWeeks < 2
       ? en ? "Too few weeks have both sufficient weigh-ins and estimable energy balance for a meaningful comparison." : "同时具备足够称重和可估算缺口的周数不足，暂不判断两者是否一致。"

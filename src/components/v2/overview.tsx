@@ -12,7 +12,7 @@ import { BalanceAverages, EnergyMeasures, IntakeSuggestion } from "../energy-bal
 import { WalkingEnergy } from "../walking-energy"
 import { nutritionSources, NUTRIENT_LABEL, portionText } from "../../lib/nutrition"
 import { recordsOf, type FoodDraft, type Meal } from "../../lib/model"
-import type { Hunger } from "../../lib/daily-advice"
+import { advicePortion, type Hunger } from "../../lib/daily-advice"
 import type { StepDay } from "../../lib/steps"
 
 type Actions = {
@@ -90,7 +90,7 @@ function OverviewDetail({selection,snapshot,actions}:{selection:Popup,snapshot:S
     {plans(r).map(({items,meal},index)=>{
       const estimate=forecast(r,items)
       return <section key={index} className="form-stack">
-        <strong>{items.map(f=>t(f.name)+" "+portionText(f,language)).join(en?", ":"、")}</strong>
+        <strong>{items.map(f=>t(f.name)+" "+advicePortion(f,language)).join(en?", ":"、")}</strong>
         <p>{num(estimate?.combined.kcal)} kcal · {title("蛋白质","Protein")} {num(estimate?.combined.protein,1)} g</p>
         <p>{title("餐后预算余额","Budget after meal")} {num(estimate?.remaining)} kcal</p>
         <Button onClick={()=>{ close();actions.food(meal,items) }}>{title("核对份量再记录","Review portions before logging")}</Button>

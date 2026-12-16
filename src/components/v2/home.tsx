@@ -5,12 +5,14 @@ import {useLanguage} from '../language'
 import type {Result} from './analysis'
 import {daysTo,md,num} from './data'
 import {MEAL_LABELS,MUSCLE_LABELS,WORKOUT_LABELS,workoutMuscles,type Muscle} from '../../lib/model'
+import {workingSets} from '../../lib/strength'
 import {MACROS,portionText,NUTRIENT_LABEL} from '../../lib/nutrition'
 import {sleepStages} from '../../lib/sleep-quality'
 import {weightTrendLabel} from '../../lib/weight-trend'
 import {effectiveSteps} from '../../lib/steps'
 import {Plot,Stacks} from './charts'
 import {plans,forecast} from './plans'
+import {advicePortion} from '../../lib/daily-advice'
 import {calorieBalance} from '../../lib/calendar'
 import {dailyDeficitStatus} from '../../lib/energy'
 import {basketballSummary} from '../../lib/basketball-summary'
@@ -129,7 +131,7 @@ export function Weight({large=false}:{large?:boolean}){
     <Head title={en?'Weight trend':'体重趋势'} color="blue" icon="weight" more={large?undefined:()=>go('progress')}><Tabs items={[7,30,90]} value={range} set={set} label={en?'Weight chart range':'体重图范围'}/></Head>
     <div className="numberRow">
       <button className="bigNumber" onClick={()=>open({type:'weight'})}>{num(weight?.kg,1)} <small>kg</small></button>
-      {trend.kgPerWeek!=null&&trend.confidence==='supported'?<span className="trend" title={(en?'Last ':'最近 ')+trend.windowDays+days}>{weightTrendLabel(trend.kgPerWeek,language)}</span>:<small>{trend.confidence==='limited'?(en?'High variation':'波动较大'):(en?'Too few weigh-ins':'趋势样本不足')}</small>}
+      {trend.kgPerWeek!=null&&trend.confidence==='supported'?<span className="trend" title={(en?'Last ':'最近 ')+trend.windowDays+days}>{weightTrendLabel(trend.kgPerWeek,language)}</span>:<small>{trend.confidence==='limited'?(en?'High variation':'波动较大'):(en?'Too few weigh-ins':'数据不足')}</small>}
     </div>
     <small className="caption">{current} · {en?trend.count+(trend.count===1?' weigh-in':' weigh-ins')+' in '+trend.windowDays+' days':'近 '+trend.windowDays+' 天 '+trend.count+' 次记录'}</small>
     {jump&&<small className="caption weightJump">{en
@@ -222,6 +224,12 @@ export function SummaryTiles(){
   const summary=groups.length&&!mixed?[strength,...activity]:[...activity]
   const next=r.cycle.next==='extra'?(en?'Extra':'加练'):t(MUSCLE_LABELS[r.cycle.next])
   const dailySteps=daysTo(day,7).map(d=>{const e=steps.get(d);return e?effectiveSteps(e):null})
+  // Without a logged duration, show the working sets instead of an empty "— min".
+  const setTotal=sessions.reduce((n,{row:{payload:w}})=>n+(w.kind!=='strength'?0:w.strengthDetails?.length
+    ?w.strengthDetails.reduce((m,move)=>m+workingSets(move).length,0)
+    :(w.exercises??[]).reduce((m,e)=>m+(Number.isInteger(e.sets)?e.sets:0),0)),0)
+  const untimed=sessions.length>0&&!minutes
+  const trainingEnergy=r.stats.energy?.training
   return <div className="grid three">
     <section className="card tile sleepTile">
       <Head title={r.isToday?(en?'Last night':'昨夜睡眠'):(en?'Sleep':'睡眠')} icon="sleep" color="purple" more={()=>go('sleep')}/>
@@ -233,11 +241,14 @@ export function SummaryTiles(){
     <section className="card tile trainingTile">
       <Head title={r.isToday?(en?'Today’s workout':'今日训练'):(en?'Training':'训练')} color="teal" icon="training" more={()=>go('training')}/>
       <div className="trainingSummary">
-        <div><strong className="measure">{minutes||'—'}<small> {en?'min':'分钟'}</small></strong>
+        <div>{untimed&&setTotal>0?<strong className="measure">{setTotal}<small> {en?'sets':'组'}</small></strong>
+          :<strong className="measure">{minutes||'—'}<small> {en?'min':'分钟'}</small></strong>}
         <div className="trainName">{summary.length?summary.map((label,i)=>
           <span className="activityLabel" key={i}>{i>0&&<span className="activityDivider"> · </span>}{tone.has(label)&&<i className={'toneDot '+tone.get(label)} aria-hidden="true"/>}{label}</span>
         ):(en?'No workout logged':'暂无记录')}</div>
-        <small>{sessions.length?num(r.stats.energy?.training)+(en?' kcal · net burn':' kcal · 额外消耗'):(en?'Rest days appear in your week':'休息日也计入周历')}</small></div>
+        <small>{!sessions.length?(en?'Rest days appear in your week':'休息日也计入周历')
+          :untimed&&!trainingEnergy?(en?'No duration logged, so burn is not estimated':'未填时长，暂不估算消耗')
+          :num(trainingEnergy)+(en?' kcal · net burn':' kcal · 额外消耗')}</small></div>
         {groups.length?<MuscleMap groups={groups} primary={primary} en={en}/>:<span className="place"><I name={training.completed.basketball?'ball':'training'} size={62}/></span>}
       </div>
       <button className="nextLift" onClick={()=>go('training')}>{en?'Next strength session':'下一次力量训练'}<b>{next}</b><I name="next" size={15}/></button>
@@ -266,7 +277,7 @@ export function Advice({onlyFood=false}:{onlyFood?:boolean}){
   const first=ideas[0]
   const choice=first&&forecast(r,first.items)
   const afterBalance=choice&&r.stats.expenditure!=null?choice.after.kcal-r.stats.expenditure:null
-  const planned=first&&first.items.map(f=>t(f.name)+' '+portionText(f,language)).join(en?', ':'、')
+  const planned=first&&first.items.map(f=>t(f.name)+' '+advicePortion(f,language)).join(en?', ':'、')
   const lines=advice.priorities.filter(l=>!onlyFood||l.category==='nutrition')
   const alert=lines.find(l=>l.category==='recovery'&&l.code!=='post-workout')
   const food=lines.find(l=>l.category==='nutrition')
@@ -349,7 +360,7 @@ function EnergyTrend(){
     </div>
     <div className="trendWindow"><span>{en?'7-day balance':'近 7 天热量差'}</span><small>{md(week.start)} – {md(week.end)} · kcal</small></div>
     <Plot data={data} bars height={149} label={en?'Calorie balance for the last seven completed days':'近 7 个已结束日的热量差'} unit="kcal" deficitBand={target}/>
-    <div className="trendKey"><Legend items={[[ 'blue',en?'Deficit':'缺口'],['orange',en?'Surplus':'盈余']]}/>
+    <div className="trendKey"><Legend items={[[ 'blue',en?'Deficit (−)':'缺口（−）'],['orange',en?'Surplus (+)':'盈余（+）']]}/>
       <span>{en?'Target deficit':'缺口目标'} {num(target.min)}–{num(target.max)} kcal</span>
     </div>
     {data.some(d=>d.partial)&&<small className="hint">{en?'Pale bars are provisional. Gaps mean insufficient data.':'浅色柱为暂估，空白表示数据不足。'}</small>}

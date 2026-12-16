@@ -138,8 +138,12 @@ export function trainingClassification(workouts: Workout[]) {
     const sessions = days.get(day)!;
     const minutes = sessions.reduce((n, workout) => n + duration(workout), 0);
     const manual = new Set(sessions.filter(w => w.strengthRole === "main" || explicitRotationExtra(w)));
-    if (minutes < MAIN_STRENGTH_MINUTES && !manual.size) continue;
-    mainDays.add(day);
+    // A session logged without a duration can still be a full day; let the recorded
+    // sets decide instead of skipping it as if it were under the time threshold.
+    const untimed = sessions.some(workout => duration(workout) === 0);
+    const provisional = minutes < MAIN_STRENGTH_MINUTES && !manual.size;
+    if (provisional && !untimed) continue;
+    if (!provisional) mainDays.add(day);
     const groups = new Map<Muscle, Evidence>();
     const observed = new Map<Muscle, Evidence>();
     for (const workout of sessions) {
@@ -172,6 +176,7 @@ export function trainingClassification(workouts: Workout[]) {
       }
     }
     const earned = new Set(sessions.flatMap(workout => [...mainMuscles.get(workout)!]));
+    if (provisional && earned.size) mainDays.add(day);
     for (const muscle of earned) {
       const sets = (groups.get(muscle)?.sets ?? 0) + (observed.get(muscle)?.sets ?? 0);
       if (sets < 5) continue;

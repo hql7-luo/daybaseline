@@ -1,5 +1,6 @@
 import { mealFoodPool, mealPortions, planNextMeal } from '../../lib/meal-plan'
-import { foodTotals, NUTRIENTS, portionText, sum, scale } from '../../lib/nutrition'
+import { foodTotals, NUTRIENTS, sum, scale } from '../../lib/nutrition'
+import { advicePortion } from '../../lib/daily-advice'
 import type { Meal, FoodDraft } from '../../lib/model'
 import type { Result } from './analysis'
 
@@ -24,7 +25,7 @@ export function plans(r: Result): Option[] {
       .find(food => {
         const total = foodTotals(food)?.total
         return total && NUTRIENTS.every(key => total[key] === portion.nutrition[key]) &&
-          portionText({ ...food, weightBasis: portion.weight_basis ?? undefined }, 'zh') === portion.portion_zh
+          advicePortion({ ...food, weightBasis: portion.weight_basis ?? undefined }, 'zh') === portion.portion_zh
       })
     return match ? asDraft({ ...match, weightBasis: portion.weight_basis ?? undefined }) : null
   })
