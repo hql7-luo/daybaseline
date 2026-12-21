@@ -10,7 +10,7 @@ import { estimateExtraWalking } from "../src/lib/walking-energy.ts";
 
 const today = "2026-11-30";
 const yesterday = shiftDay(today, -1);
-const profile = { ...DEFAULT_PROFILE, age: 30, weight: 80, deficitLower: 400, deficitUpper: 500 };
+const profile = { ...DEFAULT_PROFILE, age: 30, height: 173, weight: 80, deficitLower: 400, deficitUpper: 500 };
 const snapshot = (steps, day = today, final = day < today, override = null) => ({
   day, steps, is_final: final, override_steps: override, observed_at: day + "T19:00:00Z", received_at: day + "T19:00:00Z",
 });
@@ -20,31 +20,56 @@ const food = (day) => log("food", day, { name: "Example", amount: 1, unit: "meal
   spec: { defaultUnit: "meal", defaultAmount: 1, basisGrams: null, base: { kcal: 1800, protein: 120, carbs: 195, fat: 60 } } });
 
 // The cumulative snapshot contributes once; a corrected count is authoritative, even when it is zero.
-test("walking reserves baseline steps, caps outliers and separates a partial or missing record from zero", () => {
-  assert.deepEqual(estimateExtraWalking(snapshot(8000), [], today, today, 80), { kcal: 78, reason: "estimated" });
+test("walking counts steps above basal activity, caps outliers and separates a partial or missing record from zero", () => {
+  // 80 kg, 173 cm man: step 0.718 m, 0.5 kcal/kg/km net, so about 28.7 kcal per 1,000 steps above 2,500.
+  const body = { weight: 80, height: 173, sex: "male" };
+  const eight = estimateExtraWalking(snapshot(8000), [], today, today, body);
+  assert.equal(eight.kcal, 158);
+  assert.equal(eight.reason, "estimated");
+  assert.deepEqual([eight.detail.countedSteps, eight.detail.kcalPer1000, eight.detail.capped], [5500, 29, false]);
+  assert.equal(estimateExtraWalking(snapshot(2500), [], today, today, body).kcal, 0);
+  assert.equal(estimateExtraWalking(snapshot(2600), [], today, today, body).kcal, 3);
+  // More steps always add more, with no plateau below the 40,000-step ceiling.
+  const series = [5000, 10000, 15000, 20000, 30000, 40000].map((steps) => estimateExtraWalking(snapshot(steps), [], today, today, body).kcal);
+  assert.deepEqual(series, [72, 215, 359, 503, 790, 1077]);
+  // A taller person takes longer steps and covers more distance per step.
+  assert.ok(estimateExtraWalking(snapshot(8000), [], today, today, { ...body, height: 190 }).kcal > 158);
+  assert.equal(estimateExtraWalking(snapshot(8000), [], today, today, 80).kcal, 154);
   assert.deepEqual(estimateExtraWalking(snapshot(12000, today, false, 0), [], today, today, 80), { kcal: 0, reason: "reserve" });
   assert.deepEqual(estimateExtraWalking(snapshot(8000, yesterday, false), [], yesterday, today, 80), { kcal: null, reason: "partial" });
   assert.deepEqual(estimateExtraWalking(undefined, [], today, today, 80), { kcal: null, reason: "missing" });
   assert.deepEqual(estimateExtraWalking(snapshot(8000), [], today, today, null), { kcal: null, reason: "weight" });
-  assert.equal(estimateExtraWalking(snapshot(150000), [], today, today, 80).kcal, 260);
+  const outlier = estimateExtraWalking(snapshot(150000), [], today, today, body);
+  assert.deepEqual([outlier.kcal, outlier.detail.capped], [1077, true]);
   assert.equal(estimateExtraWalking(snapshot(150000, shiftDay(today, 1)), [], shiftDay(today, 1), today, 80).kcal, null);
 });
 
-test("logged step-based workouts disable a separate estimate and strength/cycling reserve steps", () => {
+test("timed workouts reserve their own steps; an untimed non-strength session withholds walking", () => {
   for (const kind of ["basketball", "running", "walking", "incline", "treadmill", "other", "unknown"]) {
-    const logged = [workout(kind, 30)];
+    const logged = [workout(kind, null)];
     const plain = estimateDayEnergy(profile, logged, today);
     const linked = estimateDayEnergy(profile, logged, today, snapshot(18000));
     assert.equal(linked.total, plain.total, kind);
     assert.equal(linked.workoutDetails.length, 1);
     assert.deepEqual(linked.walking, { kcal: null, reason: "overlap" });
   }
+  // 30 basketball minutes reserve 3,300 steps: 18,000 − 3,300 − 2,500 = 12,200 counted steps.
+  const game = estimateDayEnergy(profile, [workout("basketball", 30)], today, snapshot(18000));
+  assert.deepEqual([game.walking.kcal, game.walking.detail.sessionSteps], [350, 3300]);
+  assert.equal(game.total, game.baseline + game.training + 350);
+  // A walk with distance reserves distance ÷ step length.
+  const walk = estimateDayEnergy(profile, [{ ...workout("walking", 30), distanceKm: 3 }], today, snapshot(18000));
+  assert.deepEqual([walk.walking.kcal, walk.walking.detail.sessionSteps], [325, 4179]);
+  // A long session can use up the day's steps without making walking negative.
+  assert.deepEqual(estimateDayEnergy(profile, [workout("basketball", 120)], today, snapshot(9000)).walking.kcal, 0);
   const sessions = [workout("strength", 30), workout("cycling", 20), workout("basketball", 20, yesterday)];
   const mixed = estimateDayEnergy(profile, sessions, today, snapshot(15000));
-  assert.equal(mixed.walking.kcal, 130);
+  assert.equal(mixed.walking.kcal, 322);
   assert.equal(mixed.workoutDetails.length, 2);
-  assert.equal(mixed.total, mixed.baseline + mixed.training + 130);
-  assert.deepEqual(estimateDayEnergy(profile, [workout("strength", null)], today, snapshot(15000)).walking, { kcal: null, reason: "overlap" });
+  assert.equal(mixed.total, mixed.baseline + mixed.training + 322);
+  // An untimed lift still counts walking, reserving an hour of gym steps.
+  const untimed = estimateDayEnergy(profile, [workout("strength", null)], today, snapshot(15000)).walking;
+  assert.deepEqual([untimed.kcal, untimed.detail.sessionSteps], [307, 1800]);
   assert.equal(estimateDayEnergy(profile, [], today, snapshot(15000)).workoutDetails.length, 0);
 });
 
@@ -58,21 +83,21 @@ test("same-day updates recalculate once and historical totals preserve a saved t
   const stats = () => calendarStats(rows, { ...profile, weight: 90 }, yesterday, today, today, now, steps).days;
   const [history, daily] = stats();
   const base = calendarStats(rows, { ...profile, weight: 90 }, yesterday, today, today, now).days.at(-1);
-  assert.equal(daily.expenditure - base.expenditure, 78);
-  assert.equal(daily.projectedBalance - base.projectedBalance, 78);
-  assert.equal(daily.target - base.target, 78);
-  assert.equal(daily.accumulatedBurn - base.accumulatedBurn, 78);
+  assert.equal(daily.expenditure - base.expenditure, 158);
+  assert.equal(daily.projectedBalance - base.projectedBalance, 158);
+  assert.equal(daily.target - base.target, 158);
+  assert.equal(daily.accumulatedBurn - base.accumulatedBurn, 158);
   assert.equal(history.target, historyTarget.kcal);
-  assert.equal(history.energy.walking.kcal, 78);
+  assert.equal(history.energy.walking.kcal, 158);
   const weekly = historicalEnergyStats(rows, profile, today, today, 7, steps);
   assert.equal(weekly.estimatedDays, 1);
   assert.equal(weekly.estimatedAverage, history.estimatedBalance);
   steps.set(today, { ...step });
   assert.equal(stats()[1].expenditure, daily.expenditure);
   steps.set(today, snapshot(9000));
-  assert.equal(stats()[1].expenditure - daily.expenditure, 26);
+  assert.equal(stats()[1].expenditure - daily.expenditure, 29);
   steps.set(today, snapshot(9000, today, false, 7000));
-  assert.equal(stats()[1].expenditure - base.expenditure, 52);
+  assert.equal(stats()[1].expenditure - base.expenditure, 129);
   assert.equal(accumulatedEnergy(daily.energy, yesterday, now), null);
 });
 
@@ -89,7 +114,7 @@ test("the seven-day average skips missing days and anchors to the selected compl
   assert.equal(history(recorded, start).end, start);
   assert.equal(history(recorded, start).estimatedDays, 2);
   const correctedSteps = new Map([[yesterday, snapshot(8000, yesterday)]]);
-  assert.equal(history(recorded, today, correctedSteps).estimatedAverage, current.estimatedAverage + 39);
+  assert.equal(history(recorded, today, correctedSteps).estimatedAverage, current.estimatedAverage + 79);
 });
 
 // The two overview windows share eligibility and never treat absent daily intake as zero.
@@ -126,7 +151,7 @@ test("calibration separates only verified full step windows and never adds to a 
     const day = shiftDay(today, index - 30);
     return [food(day), log("food_day", day, { complete: true }), log("weight", day, { kg: 80 - index * .08 })];
   }).flat();
-  const sessions = [log("workout", yesterday, { kind: "basketball", minutes: 60 })];
+  const sessions = [log("workout", yesterday, { kind: "basketball", minutes: null, activeCaloriesOverride: 400 })];
   const steps = new Map(Array.from({ length: 30 }, (_, index) => {
     const day = shiftDay(today, index - 30);
     return [day, snapshot(9000, day)];
@@ -149,7 +174,7 @@ test("calibration separates only verified full step windows and never adds to a 
     const prior = { ...profile, energyCalibrations: [{ ...legacy.suggestion, fromDay: today, days: window }] };
     const next = { ...profile, energyCalibrations: [{ ...proposed.suggestion, fromDay: today, days: window }] };
     assert.deepEqual(estimateDayEnergy(prior, [], today, snapshot(9000)).walking, { kcal: null, reason: "calibration" });
-    assert.equal(estimateDayEnergy(next, [], today, snapshot(9000)).total, proposed.suggestion.baseline + 104);
+    assert.equal(estimateDayEnergy(next, [], today, snapshot(9000)).total, proposed.suggestion.baseline + 187);
     const partial = new Map(steps);
     partial.set(yesterday, snapshot(9000, yesterday, false));
     const blocked = calibrateTdee([...rows, ...sessions], profile, today, window, false, partial);

@@ -5,6 +5,7 @@ import type { CalendarDayStats } from "../lib/calendar";
 import { TZ } from "../lib/dates";
 import { DEMO_EDITION } from "../lib/public-config";
 import { effectiveSteps, MAX_DAILY_STEPS, validStepCount, type StepDay } from "../lib/steps";
+import { BASAL_STEPS, MAX_COUNTED_STEPS } from "../lib/walking-energy";
 import type { StepHistoryView } from "../lib/use-sleep";
 import { useLanguage } from "./language";
 import { stepOrigin } from "./steps";
@@ -27,11 +28,17 @@ export function WalkingEnergy({ row, day, today, status, onCorrect }: {
     timeZone: TZ, month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
   }).format(observed) : null;
   const estimate = day.energy?.walking;
+  const detail = estimate && "detail" in estimate ? estimate.detail : undefined;
   const explanation = {
     missing: en ? "No step record." : "暂无步数记录。",
     partial: en ? "Partial historical record." : "这一天只有部分步数记录。",
-    overlap: en ? "Logged exercise may overlap." : "可能和已记录的运动重叠。",
-    reserve: en ? "Within the daily and workout allowance." : "步数在基础活动及训练预留范围内。",
+    overlap: en ? "A logged workout has no duration, so its steps can't be separated. Add the duration to count walking."
+      : "这天有运动没填时长，步数没法和运动分开。补上时长后才会计入步行消耗。",
+    reserve: detail?.sessionSteps
+      ? en ? `After about ${amount.format(detail.sessionSteps)} workout steps, the rest is within basal activity (${amount.format(BASAL_STEPS)} steps).`
+        : `扣除训练期间约 ${amount.format(detail.sessionSteps)} 步后，未超过基础活动 ${amount.format(BASAL_STEPS)} 步，不另加。`
+      : en ? `Within basal activity (${amount.format(BASAL_STEPS)} steps), already in the daily baseline.`
+        : `未超过基础活动 ${amount.format(BASAL_STEPS)} 步，已含在日常消耗里。`,
     weight: en ? "A valid weight is needed." : "需要有效体重才能估算。",
     baseline: en ? "Daily baseline unavailable." : "基础日常消耗待设置。",
     calibration: en ? "Walking is already included in the calibrated baseline." : "当前校准的基础消耗已包含步行。",
@@ -43,7 +50,15 @@ export function WalkingEnergy({ row, day, today, status, onCorrect }: {
     signedOut: en ? "Sign in to see synced steps." : "登录后查看同步步数。",
     ready: "",
   }[status];
-  const note = [estimate && explanation[estimate.reason], unavailable].filter(Boolean).join(" ");
+  const formula = estimate?.reason === "estimated" && detail ? (en
+    ? `(${amount.format(detail.steps)}${detail.sessionSteps ? ` − ${amount.format(detail.sessionSteps)} workout` : ""} − ${amount.format(BASAL_STEPS)} basal) steps × about ${detail.kcalPer1000} kcal per 1,000 ≈ ${amount.format(estimate.kcal!)} kcal`
+    : `（${amount.format(detail.steps)} 步${detail.sessionSteps ? ` − 训练期间约 ${amount.format(detail.sessionSteps)} 步` : ""} − 基础 ${amount.format(BASAL_STEPS)} 步）× 每千步约 ${detail.kcalPer1000} kcal ≈ ${amount.format(estimate.kcal!)} kcal`)
+    + (detail.capped ? (en ? `. Steps above ${amount.format(MAX_COUNTED_STEPS)} are not counted.` : `。超过 ${amount.format(MAX_COUNTED_STEPS)} 步的部分不计。`) : "")
+    : "";
+  const basis = detail && estimate?.reason === "estimated" ? (en
+    ? `Step length ${detail.stepMetres.toFixed(2)} m from height; net walking cost 0.5 kcal/kg/km above rest.`
+    : `步长按身高估约 ${detail.stepMetres.toFixed(2)} 米，步行净消耗按每公斤每公里 0.5 kcal（已扣除静息）。`) : "";
+  const note = [estimate && (estimate.reason === "estimated" ? formula : explanation[estimate.reason]), unavailable].filter(Boolean).join(" ");
   const value = draft !== null && /^\d+$/.test(draft) ? Number(draft) : NaN;
 
   async function save(correction: number | null) {
@@ -73,6 +88,7 @@ export function WalkingEnergy({ row, day, today, status, onCorrect }: {
         {en ? "Correct steps" : "修正步数"}</button>}
     </div>
     {row && note && <p className="fine">{note}</p>}
+    {row && basis && <p className="fine">{basis}</p>}
     {row && draft !== null && <form className="walking-energy-edit" onSubmit={(event) => {
       event.preventDefault(); if (validStepCount(value)) void save(value);
     }}>

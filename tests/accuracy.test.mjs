@@ -83,7 +83,7 @@ test("walking stays embedded when workout overlap is unresolved; restore is date
   }]));
   const [clean] = reviewTdeeCalibrations(data, profile, today, false, steps);
   assert.ok(clean.suggestion.walkingAdjustment > 0);
-  const sessions = [...data, workout(day(-2), "legs", 55, { kind: "basketball" })];
+  const sessions = [...data, workout(day(-2), "legs", null, { kind: "basketball", activeCaloriesOverride: 400 })];
   const [overlapped] = reviewTdeeCalibrations(sessions, profile, today, false, steps);
   assert.equal(overlapped.completeStepDays, 14);
   assert.equal(overlapped.unseparatedStepDays, 1);

@@ -189,7 +189,7 @@ export function estimateDayEnergy(profile: Profile, workouts: Workout[], day: st
     .map((workout) => estimateWorkoutEnergy(workout, profile.weight));
   const training = Math.round(workoutDetails.reduce((total, { extraKcal }) => total + (extraKcal ?? 0), 0));
   const unestimatedWorkouts = workoutDetails.filter(({ extraKcal }) => extraKcal === null).length;
-  const estimate = estimateExtraWalking(step, workouts, day, today, profile.weight);
+  const estimate = estimateExtraWalking(step, workouts, day, today, { weight: profile.weight, height: profile.height, sex: profile.sex });
   // A measured baseline already contains walking unless the user confirmed a separate deduction.
   const adjustment = accepted?.walkingAdjustment;
   const walkingSeparated = !accepted || (typeof adjustment === "number" && Number.isFinite(adjustment)
