@@ -40,6 +40,10 @@ On the Food page, tag any saved meal as a Flexible Meal. The expandable Flexible
 
 Smart food logging uses your notes, familiar portions, and training context to offer a Flexible Meal tag. Completed past days can be inferred from the saved food log. A manual override is available in Food, and both smart features can be turned off in Settings.
 
+The Food page offers day, week and month views. Optional automatic Flexible Meal labels use meal context, comparable portions, recent workouts and an optional single-meal trigger. An orange ring indicates an automatic label, and a solid orange dot indicates a manual tag. A user correction stays with the meal and informs later suggestions.
+
+Sleep trends show recorded stages, awake time and unclassified time over 7, 30 or 90 days. Findings use the personal sleep target and the last 7 nights against the preceding 23 when records are sufficient. Wearable stages are estimates used for trend tracking. See the [AASM position statement](https://aasm.org/consumer-sleep-technology-position-statement/) and [NIH sleep stages](https://www.nhlbi.nih.gov/health/sleep/stages-of-sleep).
+
 ## Run locally
 
 Use Node.js 22 or later.
@@ -65,7 +69,4 @@ App code lives in `src/`. The optional private Supabase deployment uses the migr
 
 [Apple Health daily steps setup](docs/steps-sync.md)
 
-
-The Food page offers day, week and month views. Optional automatic Flexible Meal labels use meal context, comparable portions, recent workouts and an optional single-meal trigger. An orange ring indicates an automatic label, and a solid orange dot indicates a manual tag. A user correction stays with the meal and informs later suggestions.
-
-Sleep trends show recorded stages, awake time and unclassified time over 7, 30 or 90 days. Findings use the personal sleep target and the last 7 nights against the preceding 23 when records are sufficient. Wearable stages are estimates used for trend tracking. See the [AASM position statement](https://aasm.org/consumer-sleep-technology-position-statement/) and [NIH sleep stages](https://www.nhlbi.nih.gov/health/sleep/stages-of-sleep).
+Independent project by Haoqi Luo. I chose the question, checked the data and results, and decided the conclusions. AI coding tools helped with the implementation.
